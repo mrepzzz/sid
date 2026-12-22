@@ -84,7 +84,10 @@ impl Core {
         self.state.alerts.push(Alert { at, what: what.into() });
         let extra = self.state.alerts.len().saturating_sub(20);
         self.state.alerts.drain(..extra);
-        self.dirty = true;
+        // Saved at once: whoever stopped SID may stop it again before the next save.
+        if self.save().is_err() {
+            self.dirty = true;
+        }
     }
 
     pub fn now(&self) -> NaiveDateTime {

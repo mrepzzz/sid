@@ -32,13 +32,9 @@ pub fn run(core: Arc<Mutex<Core>>, dev: bool) {
     loop {
         let _ = sys::write_private(&alive, format!("{}", sys::wall()).as_bytes());
         if !dev {
-            let now = ms(sys::wall());
-            let events = sys::repair(&dir, sid::DAEMON_LABEL);
+            sys::repair(&dir, sid::DAEMON_LABEL, &mut |what| lock(&core).alert(ms(sys::wall()), &what));
             let from_guard = sys::take_guard_events(&dir);
             let mut c = lock(&core);
-            for what in events {
-                c.alert(now, &what);
-            }
             for (at, what) in from_guard {
                 c.alert(at, &what);
             }

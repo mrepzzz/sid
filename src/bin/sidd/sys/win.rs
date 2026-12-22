@@ -460,9 +460,7 @@ pub fn computer_name() -> String {
 /// Windows brings the service back by itself; there's no copy to keep yet.
 pub fn keep_copy(_dir: &Path) {}
 
-pub fn repair(_dir: &Path, _me: &str) -> Vec<String> {
-    vec![]
-}
+pub fn repair(_dir: &Path, _me: &str, _note: &mut dyn FnMut(String)) {}
 
 pub fn take_guard_events(_dir: &Path) -> Vec<(i64, String)> {
     vec![]

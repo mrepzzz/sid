@@ -461,6 +461,11 @@ pub fn keep_copy(dir: &Path) {
         return;
     }
     let _ = std::fs::set_permissions(&plist, PermissionsExt::from_mode(0o644));
+    // Replace the guard only when it's a different version, so a restart never cuts it off mid-repair.
+    let same = |a: &Path, b: &str| std::fs::read(a).ok().is_some_and(|x| std::fs::read(b).ok().is_some_and(|y| x == y));
+    if same(&keep.join("daemon"), sid::GUARD_EXE) && same(&plist, sid::GUARD_PLIST) {
+        return;
+    }
     launchctl(&["bootout", &format!("system/{}", sid::GUARD_LABEL)]);
     put(&keep.join("daemon"), sid::GUARD_EXE);
     put(&plist, sid::GUARD_PLIST);
@@ -475,31 +480,35 @@ fn disabled(label: &str) -> bool {
 }
 
 /// Puts back missing files and starts the other service if it's stopped.
-/// `me` is the service asking. Returns what it found.
-pub fn repair(dir: &Path, me: &str) -> Vec<String> {
+/// `me` is the service asking. Each thing found is passed to `note` at once.
+pub fn repair(dir: &Path, me: &str, note: &mut dyn FnMut(String)) {
     let keep = dir.join("keep");
     if !keep.join("daemon").exists() || keep.join("off").exists() {
-        return vec![];
+        return;
     }
-    let mut found = vec![];
+    let mut said = vec![];
+    let mut found = |what: String| {
+        if !said.contains(&what) {
+            said.push(what.clone());
+            note(what);
+        }
+    };
     for (live, name, what) in KEPT {
         let copy = keep.join(name);
         if !Path::new(live).exists() && copy.exists() && put(&copy, live) {
-            found.push(format!("{what}. SID put it back."));
+            found(format!("{what}. SID put it back."));
         }
     }
     for (label, plist, who) in [(sid::DAEMON_LABEL, sid::DAEMON_PLIST, "SID's service"), (sid::GUARD_LABEL, sid::GUARD_PLIST, "SID's guard")] {
         if disabled(label) {
             launchctl(&["enable", &format!("system/{label}")]);
-            found.push(format!("{who} was turned off. SID turned it back on."));
+            found(format!("{who} was turned off. SID turned it back on."));
         }
         if label != me && !launchctl(&["print", &format!("system/{label}")]) {
             launchctl(&["bootstrap", "system", plist]);
-            found.push(format!("{who} was stopped. SID started it again."));
+            found(format!("{who} was stopped. SID started it again."));
         }
     }
-    found.dedup();
-    found
 }
 
 /// The guard: checks on the service every few seconds, and leaves notes for it.
@@ -510,16 +519,14 @@ pub fn guard() {
             // SID was removed with the key. Exiting cleanly keeps the guard stopped.
             std::process::exit(0);
         }
-        let found = repair(&dir, sid::GUARD_LABEL);
-        if !found.is_empty() {
+        repair(&dir, sid::GUARD_LABEL, &mut |what| {
             use std::os::unix::fs::OpenOptionsExt;
             if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).mode(0o600).open(dir.join("guard-events")) {
                 let at = (super::wall() * 1000.0) as i64;
-                for what in found {
-                    let _ = writeln!(f, "{at}\t{what}");
-                }
+                let _ = writeln!(f, "{at}\t{what}");
+                let _ = f.sync_all();
             }
-        }
+        });
         std::thread::sleep(Duration::from_secs(5));
     }
 }
