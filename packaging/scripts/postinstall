@@ -1,0 +1,21 @@
+#!/bin/bash
+# Locks SID's files, starts the service and opens the app for pairing.
+set -euo pipefail
+label=com.sidcon.sid.daemon
+plist=/Library/LaunchDaemons/$label.plist
+bin=/Library/PrivilegedHelperTools/$label
+app=/Applications/SID.app
+chown -R root:wheel "$app" "$bin" "$plist"
+chmod -R u=rwX,go=rX "$app"
+chmod 755 "$bin"
+chmod 644 "$plist"
+chflags -R schg "$app" "$bin" "$plist"
+launchctl enable system/$label
+launchctl bootstrap system "$plist"
+for _ in $(seq 20); do [ -S /var/run/sid.sock ] && break; sleep 0.5; done
+if [ ! -S /var/run/sid.sock ]; then echo "SID's service did not start. See /var/log/sid.log"; exit 1; fi
+uid=$(stat -f %u /dev/console)
+if [ "$uid" -ge 500 ]; then
+  launchctl asuser "$uid" sudo -u "#$uid" open "$app" || true
+fi
+exit 0

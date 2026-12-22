@@ -1,0 +1,71 @@
+# Both Android apps: SID Parent, and SID for the child's phone.
+name: Android
+on:
+  push:
+    paths: ["mobile/android/**", ".github/workflows/android.yml", ".github/android_check.sh"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: mobile/android
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.13" }
+      - name: Test, check and build
+        run: gradle --no-daemon test lintDebug assembleRelease
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sid-android
+          path: |
+            mobile/android/*/build/outputs/apk/release/*.apk
+            mobile/android/*/build/reports/lint-results-debug.html
+          if-no-files-found: warn
+
+  device-owner:
+    # A real Android system: SID is made Device Owner and its rules are checked.
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.13" }
+      - name: Build the test apps
+        working-directory: mobile/android
+        run: gradle --no-daemon :child:assembleDebug :child:assembleDebugAndroidTest
+      - name: Make room for the emulator (this machine is thrown away after the job)
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/lib/android/sdk/ndk
+          df -h / | tail -1
+      - name: Allow the emulator to use hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          # Plain Android 12 boots in a few minutes; Google's apps aren't needed here.
+          api-level: 31
+          arch: x86_64
+          target: default
+          ram-size: 3072M
+          disk-size: 3G
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
+          disable-animations: true
+          script: bash .github/android_check.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sid-child-screen
+          path: /tmp/sid-child.png
+          if-no-files-found: warn

@@ -1,0 +1,32 @@
+# Tests SID on a real Windows machine: the unit tests, then the exact installer
+# built on the Mac (uploaded to the "windows-test" release), installed and used.
+name: Windows
+on:
+  push:
+    paths: ["src/**", "Cargo.*", "build.rs", "packaging/windows/**", ".github/windows_check.py", ".github/workflows/windows.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  unit-tests:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - run: cargo test --all-targets
+
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Get the installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download windows-test --pattern "SID-Setup-*.exe" --dir dl
+      - name: Install and test
+        timeout-minutes: 12
+        run: python .github/windows_check.py dl
+      - name: Show SID's log
+        if: always()
+        run: Get-Content C:\ProgramData\SID\sid.log -ErrorAction SilentlyContinue; Get-Content $env:TEMP\sid-check.log -ErrorAction SilentlyContinue

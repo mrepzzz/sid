@@ -1,0 +1,9 @@
+<resources>
+    <style name="Theme.Sid" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/sid_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+    <color name="sid_bg">#ECEFFF</color>
+    <color name="ic_bg">#E2E6FF</color>
+</resources>

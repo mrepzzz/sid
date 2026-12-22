@@ -1,0 +1,517 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>SID</title>
+<style>
+:root {
+  --ink: #0B0F14; --navy: #0B1A5C; --royal: #2F5BFF; --lime: #D4F53C; --white: #fff; --dot: #BE0A6E;
+  --r: 58px;
+  color-scheme: light;
+  font: 15px/1.45 -apple-system, "Segoe UI Variable Text", "Segoe UI", "Helvetica Neue", sans-serif;
+  color: var(--ink);
+  -webkit-user-select: none; user-select: none; cursor: default;
+}
+* { box-sizing: border-box; }
+html { height: 100%; }
+body {
+  margin: 0; min-height: 100%; padding: 26px 34px;
+  background:
+    radial-gradient(60% 38% at 100% 100%, #93a8ff 0, transparent 100%),
+    radial-gradient(50% 26% at 8% 100%, #cfdcc4 0, transparent 100%),
+    linear-gradient(170deg, #f6f8ff, #e2e6ff 45%, #c6d2ff);
+  background-attachment: fixed;
+}
+/* Wide and short, to fit a laptop: identity and actions left, the stack right. */
+main { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 40px; align-items: start; }
+aside { position: sticky; top: 26px; min-height: calc(100vh - 52px); display: flex; flex-direction: column; align-items: flex-start; }
+.acts { display: grid; gap: 10px; justify-items: start; }
+footer { margin-top: auto; padding-top: 20px; font-size: 13px; color: #35406e; }
+@media (max-width: 700px) {
+  main { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  aside { position: static; min-height: 0; }
+  footer { padding-top: 14px; }
+}
+.tag { margin: 6px 0 0; font-size: 15px; font-weight: 600; letter-spacing: -.01em; color: var(--navy); }
+h1 { margin: 0; font-size: 68px; line-height: 1; font-weight: 750; letter-spacing: -.065em; }
+.dot { display: inline-block; width: .14em; height: .14em; margin-left: .04em; background: var(--dot); }
+h2 { margin: 0 0 6px; font-size: 27px; line-height: 1.15; font-weight: 700; letter-spacing: -.04em; }
+.sum { margin: 12px 0 22px; font-size: 18px; line-height: 1.35; letter-spacing: -.015em; color: var(--navy); max-width: 28em; }
+p { margin: 0; }
+
+button, input { font: inherit; color: inherit; }
+button { border: 0; border-radius: 99px; padding: 10px 19px; font-weight: 600; letter-spacing: -.01em; background: #0b0f1414; }
+button:active { transform: scale(.98); }
+button:disabled { opacity: .45; }
+.go { background: var(--lime); color: var(--ink); }
+.go:hover { background: #c9eb2c; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.dark :focus-visible { outline-color: var(--lime); }
+
+/* The stack: every rule is a pill tucked under the next. */
+.pill {
+  position: relative; border-radius: var(--r); padding: 24px 34px 58px; margin-top: -36px;
+  box-shadow: 0 -8px 26px #0b1a5c2e;
+}
+.pill:first-child { margin-top: 0; }
+.pill:last-child { padding-bottom: 26px; box-shadow: 0 -8px 26px #0b1a5c2e, 0 16px 34px #0b1a5c26; }
+.dark { color: #fff; }
+.ink { background: linear-gradient(115deg, #232b33, var(--ink) 55%, #020406); }
+.navy { background: linear-gradient(115deg, #21358a, var(--navy) 60%, #060f42); }
+.royal { background: linear-gradient(115deg, #4a70ff, var(--royal) 60%, #1d42dc); }
+.white { background: linear-gradient(115deg, #fff 55%, #e8edf9); }
+.head { all: unset; box-sizing: border-box; display: flex; width: 100%; gap: 18px; justify-content: space-between; align-items: baseline; border-radius: 12px; }
+.name { font-size: 29px; line-height: 1.15; font-weight: 700; letter-spacing: -.045em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-bottom: 3px; }
+.val { text-align: right; white-space: nowrap; font-weight: 600; font-variant-numeric: tabular-nums; }
+.val small { display: block; font-size: 13px; font-weight: 400; opacity: .85; }
+.bar { height: 6px; border-radius: 6px; margin-top: 12px; background: #ffffff40; overflow: hidden; }
+.bar i { display: block; height: 100%; border-radius: 6px; background: #fff; }
+
+.edit { padding-top: 20px; display: grid; gap: 18px; }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.row.split { justify-content: space-between; }
+.dark button:not(.go):not(.head) { background: #ffffff2b; }
+.seg { display: inline-flex; padding: 3px; border-radius: 99px; background: #00000038; }
+.dark .seg button { padding: 7px 17px; background: none; }
+.dark .seg button[aria-pressed=true] { background: #fff; color: var(--ink); }
+.days { display: flex; gap: 6px; }
+.dark .days button { width: 40px; height: 40px; padding: 0; }
+.dark .days button[aria-pressed=true] { background: #fff; color: var(--navy); }
+.big { font-size: 22px; font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 8px; border-radius: 8px; margin: 10px 0; background: #ffffff59; }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; border-radius: 50%; background: var(--lime); box-shadow: 0 2px 8px #0005; }
+input[type=time] { color-scheme: dark; border: 0; border-radius: 14px; padding: 8px 12px; background: #ffffff2b; font-size: 17px; font-weight: 600; }
+label.check { display: flex; gap: 12px; align-items: flex-start; }
+label.check input { width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--royal); flex: none; }
+label.check small, .note { display: block; font-size: 13px; color: #48506b; }
+.warn { padding: 13px 17px; border-radius: 18px; background: #0b1a5c12; font-size: 14px; }
+.err { color: #A1005A; font-weight: 600; min-height: 1.45em; }
+
+dialog { border: 0; padding: 30px 32px 26px; width: min(400px, calc(100vw - 48px)); border-radius: 40px; color: var(--ink); background: #fff; box-shadow: 0 30px 80px #0b1a5c66; }
+dialog::backdrop { background: #0b1a5c80; }
+.key { width: 100%; margin: 18px 0 8px; padding: 12px 0 12px .32em; border: 2px solid #0b1a5c40; border-radius: 22px; background: #f4f6ff; text-align: center; font-size: 34px; font-weight: 700; letter-spacing: .32em; font-variant-numeric: tabular-nums; }
+.key:focus { outline: 0; border-color: var(--royal); }
+.end { display: flex; justify-content: flex-end; gap: 10px; margin-top: 12px; }
+.find { width: 100%; margin: 12px 0; padding: 11px 18px; border: 2px solid #0b1a5c40; border-radius: 99px; background: #f4f6ff; }
+.list { height: min(330px, 44vh); overflow: auto; margin: 0 -12px; }
+.list button { display: block; width: 100%; text-align: left; background: none; border-radius: 14px; padding: 9px 14px; font-weight: 500; }
+.list button:hover, .list button:focus-visible { background: #2f5bff1a; }
+.qr { display: grid; justify-items: center; margin: 10px 0 2px; }
+.qr svg { width: 184px; height: 184px; }
+.secret { font: 13px ui-monospace, monospace; overflow-wrap: anywhere; text-align: center; -webkit-user-select: text; user-select: text; }
+.card { border-radius: 48px; padding: 24px 34px; box-shadow: 0 16px 40px #0b1a5c2e; }
+ol { padding-left: 1.3em; margin: 12px 0 0; } li { margin: 5px 0; }
+
+/* The small window a child sees when time is short. */
+body.notice { background: none; padding: 14px; overflow: hidden; }
+.notice .pill { padding: 17px 32px 19px; border-radius: 48px; box-shadow: 0 5px 12px #0006; }
+.notice h2 { font-size: 22px; margin-bottom: 2px; }
+
+/* Sid, the character shown when an app is blocked or time is up. */
+body.buddy { padding: 0 20px 18px; display: flex; flex-direction: column; justify-content: flex-end; height: 100vh; }
+.buddy .say { position: relative; z-index: 1; margin-top: -46px; border-radius: 44px; padding: 24px 30px 22px; text-align: center; box-shadow: 0 6px 14px #0006; animation: rise .45s .1s cubic-bezier(.2, 1.3, .4, 1) both; }
+.buddy .say p { text-wrap: balance; font-size: 17px; line-height: 1.35; color: var(--navy); }
+.buddy .row { justify-content: center; margin-top: 16px; }
+.sid { width: 230px; height: 230px; align-self: center; overflow: visible; animation: pop .7s .2s cubic-bezier(.2, 1.5, .4, 1) both; }
+.sid * { transform-box: fill-box; }
+.body { transform-origin: 50% 100%; animation: breathe 2.6s ease-in-out infinite; }
+.lids { transform-origin: 50% 0; transform: scaleY(0); animation: blink 3.4s 1s infinite; }
+.block .face { animation: no 2.8s .9s ease-in-out infinite; }
+.block .wave { transform-origin: 12% 88%; animation: wag 2.8s .9s ease-in-out infinite; }
+.time .lids { transform: scaleY(.62); animation: doze 4.5s ease-in-out infinite; }
+.time .mouth { transform-origin: 50% 50%; animation: yawn 4.5s ease-in-out infinite; }
+.time .body { animation: sway 4.5s ease-in-out infinite; }
+.zz { opacity: 0; animation: float 3.4s ease-out infinite; }
+.zz:nth-of-type(2) { animation-delay: 1.1s; } .zz:nth-of-type(3) { animation-delay: 2.2s; }
+@keyframes rise { from { transform: translateY(60px); opacity: 0; } }
+@keyframes pop { from { transform: translateY(190px) scaleY(.7); } }
+@keyframes breathe { 50% { transform: scale(1.02, .975); } }
+@keyframes blink { 0%, 92%, 100% { transform: scaleY(0); } 95%, 97% { transform: scaleY(1); } }
+@keyframes no { 0%, 45%, 100% { transform: none; } 7%, 22%, 37% { transform: translateX(-11px); } 15%, 30% { transform: translateX(11px); } }
+@keyframes wag { 0%, 45%, 100% { transform: rotate(0); } 7%, 22%, 37% { transform: rotate(-16deg); } 15%, 30% { transform: rotate(16deg); } }
+@keyframes doze { 0%, 20%, 100% { transform: scaleY(.55); } 45%, 80% { transform: scaleY(1); } }
+@keyframes yawn { 0%, 18%, 60%, 100% { transform: scale(.55, .3); } 30%, 46% { transform: scale(1, 1.15); } }
+@keyframes sway { 0%, 100% { transform: rotate(-2.5deg); } 50% { transform: rotate(3deg) scaleY(.98); } }
+@keyframes float { 0% { opacity: 0; transform: translate(0, 12px) scale(.6); } 30% { opacity: 1; } 100% { opacity: 0; transform: translate(20px, -42px) scale(1.15); } }
+@media (prefers-reduced-motion: reduce) { .buddy *, .sid { animation: none !important; } .zz { opacity: 1; } }
+</style>
+<body>
+<script>
+"use strict";
+/* Words that differ between Mac and Windows. */
+const WIN = window.__os === "windows";
+const PC = WIN ? "PC" : "Mac";
+const WORDS = WIN ? {
+  newAccount: "Create one in Settings, under Accounts, then Other users.",
+  onlyInstalled: "Only allow apps installed in Program Files",
+  onlyInstalledNote: "Stops renamed copies and downloads. Apps installed just for one person, such as Roblox, Discord and OneDrive, will close.",
+  missing: "If it's installed only for your child, open it once on their account, then look again.",
+} : {
+  newAccount: "Create one in System Settings, under Users & Groups.",
+  onlyInstalled: "Only allow apps in the Applications folder",
+  onlyInstalledNote: "Stops renamed copies and downloads. Some games, including Steam's, run from other folders and will close.",
+  missing: "If it's installed only for your child, open it once on their account, then look again.",
+};
+const el = (tag, props = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (k in e && k !== "list") e[k] = v;
+    else e.setAttribute(k, v);
+  }
+  e.append(...kids.flat().filter(k => k != null && k !== false));
+  return e;
+};
+const pressed = (label, on, onclick, aria) => {
+  const b = el("button", { onclick }, label);
+  b.setAttribute("aria-pressed", on);
+  if (aria) b.setAttribute("aria-label", aria);
+  return b;
+};
+
+/* ---- talking to the service ---- */
+let seq = 0;
+const waiting = new Map();
+window.__reply = (id, r) => { waiting.get(id)?.(r); waiting.delete(id); };
+const send = req => new Promise((ok, no) => {
+  const id = ++seq;
+  waiting.set(id, r => r.ok ? ok(r.data) : no(new Error(r.error)));
+  window.ipc.postMessage(JSON.stringify({ id, req }));
+});
+
+let token = null, S = null, open = null, drawn = "", down = "", errText = "";
+
+/* ---- words ---- */
+const dur = m => {
+  m = Math.max(0, Math.round(m));
+  const h = Math.floor(m / 60), r = m % 60;
+  return !h ? `${r} min` : !r ? `${h} hr` : `${h} hr ${r} min`;
+};
+const clock = hm => {
+  const [h, m] = hm.split(":").map(Number);
+  return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+};
+const DAY = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const nextDown = () => {
+  const d = S.downtime;
+  if (!d) return null;
+  const [day, time] = d.start.split("T");
+  const gap = Math.round((new Date(day) - new Date(S.now.split("T")[0])) / 864e5);
+  const wd = DAY[(new Date(day).getUTCDay() + 6) % 7];
+  return { inside: d.inside, when: gap <= 0 ? "today" : gap === 1 ? "tomorrow" : wd, time: clock(time) };
+};
+const usedMin = (app, user) => (S.usage[user]?.[app.bundle_id] || 0) / 60;
+const allowed = app => app.minutes + (S.extra[app.bundle_id] || 0);
+const fullName = n => S.users.find(u => u.name === n)?.full_name || n;
+
+function summary() {
+  const c = S.config, n = nextDown();
+  if (S.clock_wrong) return `This ${PC}'s clock was changed. SID still uses the real time, so limits and shutdown stay the same.`;
+  if (S.unlocked && !c.managed_users.length) return "No child account is chosen yet, so app limits aren't on. Choose one in Settings.";
+  if (n?.inside) return `It's past shutdown time. This ${PC} is about to turn off.`;
+  if (n) return `This ${PC} shuts down ${n.when} at ${n.time}.`;
+  if (c.apps.length) return `Here's what's allowed on this ${PC} today.`;
+  return S.unlocked ? "Add an app to limit or block, or set a shutdown time." : `No limits are set on this ${PC}.`;
+}
+
+/* ---- changes ---- */
+async function act(req) {
+  try {
+    errText = "";
+    const r = await send({ token, ...req });
+    await refresh(true);
+    return r;
+  } catch (e) {
+    if (e.message === "LOCKED") { token = null; await refresh(true); askKey(); }
+    else { errText = e.message; draw(true); }
+  }
+}
+const save = change => {
+  const config = structuredClone(S.config);
+  change(config);
+  return act({ op: "save", config });
+};
+const changeApp = (id, f) => save(c => f(c.apps.find(a => a.bundle_id === id)));
+
+/* ---- pills ---- */
+function pill(id, color, name, val, small, extra, edit) {
+  const canEdit = S.unlocked && edit;
+  const isOpen = canEdit && open === id;
+  const head = el(canEdit ? "button" : "div", { className: "head" },
+    el("span", { className: "name" }, name),
+    val && el("span", { className: "val" }, val, small && el("small", {}, small)));
+  if (canEdit) {
+    head.setAttribute("aria-expanded", isOpen);
+    head.onclick = () => { open = isOpen ? null : id; draw(true); };
+  }
+  return el("section", { className: `pill ${color}${color === "white" ? "" : " dark"}` },
+    head, extra, isOpen && el("div", { className: "edit" }, edit()));
+}
+
+function appPill(a) {
+  const blocked = a.mode === "block", total = allowed(a);
+  const mine = S.config.managed_users.includes(S.me);
+  let val, small, extra;
+  if (blocked) val = "Blocked";
+  else if (mine) {
+    const left = Math.max(0, total - usedMin(a, S.me));
+    val = left <= 0 ? "Time's up" : left < 1 ? "Under 1 min left" : `${dur(Math.floor(left))} left`;
+    small = `of ${dur(total)} today`;
+    extra = el("div", { className: "bar" }, el("i", { style: `width:${Math.min(100, left / total * 100)}%` }));
+  } else {
+    val = `${dur(total)} a day`;
+    if (total !== a.minutes) val = `${dur(total)} today`;
+    const used = S.config.managed_users.filter(u => S.usage[u]).map(u => `${fullName(u)} used ${dur(Math.floor(usedMin(a, u)))}`);
+    small = used.length > 2 ? `${used.length} children` : used.join(", ") || null;
+  }
+  return pill(a.bundle_id, blocked ? "ink" : "royal", a.name, val, small, extra, () => {
+    const id = a.bundle_id, out = el("span", { className: "big" }, dur(a.minutes));
+    return [
+      el("div", { className: "row split" },
+        el("div", { className: "seg", role: "group" },
+          pressed("Limit", !blocked, () => changeApp(id, x => x.mode = "limit")),
+          pressed("Block", blocked, () => changeApp(id, x => x.mode = "block"))),
+        el("button", { onclick: () => { open = null; save(c => c.apps = c.apps.filter(x => x.bundle_id !== id)); } }, "Remove rule")),
+      !blocked && el("div", {},
+        el("div", { className: "row split" }, el("span", {}, "Daily limit for each child"), out),
+        el("input", {
+          type: "range", min: 5, max: 480, step: 5, value: a.minutes, "aria-label": "Daily limit in minutes",
+          oninput: e => out.textContent = dur(e.target.value),
+          onchange: e => { const v = +e.target.value; e.target.blur(); changeApp(id, x => x.minutes = v); },
+        })),
+      !blocked && el("div", { className: "row" },
+        el("button", { onclick: () => act({ op: "add_time", bundle_id: id, minutes: 15 }) }, "Add 15 min today"),
+        S.extra[id] && el("span", {}, `${dur(S.extra[id])} added`)),
+    ];
+  });
+}
+
+function shutdownPill() {
+  const s = S.config.shutdown, n = nextDown();
+  const time = (key, label) => el("label", { className: "row" }, label, el("input", {
+    type: "time", value: s[key],
+    onkeydown: e => e.key === "Enter" && e.target.blur(),
+    onblur: e => { const v = e.target.value; if (v && v !== s[key]) save(c => c.shutdown[key] = v); },
+  }));
+  const every = s.days.every(Boolean);
+  const days = every ? "Every day" : s.days.map((d, i) => d && DAY[i].slice(0, 3)).filter(Boolean).join(", ") || "No days chosen";
+  return pill("shutdown", "navy", "Shutdown", s.enabled ? clock(s.at) : "Off", s.enabled && days, null, () => [
+    el("div", { className: "seg", role: "group", style: "justify-self:start" },
+      pressed("On", s.enabled, () => save(c => c.shutdown.enabled = true)),
+      pressed("Off", !s.enabled, () => save(c => c.shutdown.enabled = false))),
+    s.enabled && el("div", { className: "row", style: "gap:22px" }, time("at", "Shut down at"), time("until", "Stay off until")),
+    s.enabled && el("div", { className: "days", role: "group", "aria-label": "Days" },
+      DAY.map((d, i) => pressed(d[0], s.days[i], () => save(c => c.shutdown.days[i] = !c.shutdown.days[i]), d))),
+    s.enabled && el("div", { className: "row" },
+      S.skipped
+        ? el("button", { onclick: () => act({ op: "skip_shutdown", skip: false }) }, "Undo skip")
+        : n && el("button", { onclick: () => act({ op: "skip_shutdown", skip: true }) }, "Skip the next shutdown"),
+      el("span", {}, S.skipped && n ? `Skipped once. Next: ${n.when}, ${n.time}` : "Applies to every account, including yours.")),
+  ]);
+}
+
+function settingsPill() {
+  return pill("settings", "white", "Settings", null, null, null, () => {
+    const c = S.config, noKids = !S.users.some(u => !u.admin);
+    return [
+      el("div", { style: "display:grid;gap:12px" },
+        el("strong", {}, "App limits apply to"),
+        S.users.map(u => el("label", { className: "check" },
+          el("input", {
+            type: "checkbox", checked: c.managed_users.includes(u.name),
+            onchange: e => { const on = e.target.checked; save(x => x.managed_users = on ? [...x.managed_users, u.name] : x.managed_users.filter(n => n !== u.name)); },
+          }),
+          el("span", {}, u.full_name, u.admin && el("small", {}, "Administrator. This account's password can remove SID.")))),
+        noKids && el("p", { className: "warn" }, `Your child needs their own standard account. ${WORDS.newAccount} Keep your administrator password private. SID can't be locked down on an account your child shares with you.`)),
+      el("label", { className: "check" },
+        el("input", { type: "checkbox", checked: c.only_installed_apps, onchange: e => { const on = e.target.checked; save(x => x.only_installed_apps = on); } }),
+        el("span", {}, WORDS.onlyInstalled, el("small", {}, WORDS.onlyInstalledNote))),
+      el("div", { className: "row split" },
+        el("span", {}, "Time zone", el("span", { className: "note" }, c.timezone.replaceAll("_", " ")),
+          S.clock_changed && el("span", { className: "note" }, `${PC}'s clock last found changed: ${new Date(S.clock_changed).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}`)),
+        S.mac_timezone !== c.timezone && el("button", { onclick: () => save(x => x.timezone = S.mac_timezone) }, `Use ${S.mac_timezone.split("/").pop().replaceAll("_", " ")}`)),
+      el("div", { className: "row split" },
+        el("span", {}, "Remove SID and all its limits"),
+        el("button", { onclick: askUninstall }, "Uninstall SID")),
+    ];
+  });
+}
+
+/* ---- dialogs ---- */
+function dialog(build) {
+  const d = el("dialog", { onclose: () => d.remove() });
+  d.append(...[build(d)].flat());
+  document.body.append(d);
+  d.showModal();
+  return d;
+}
+
+function keyForm(label, submit, cancel) {
+  const err = el("p", { className: "err", role: "alert" });
+  const input = el("input", { className: "key", inputMode: "numeric", autocomplete: "off", maxLength: 6, "aria-label": "6-digit key",
+    oninput: e => { e.target.value = e.target.value.replace(/\D/g, ""); go.disabled = e.target.value.length !== 6; } });
+  const go = el("button", { className: "go", disabled: true }, label);
+  const f = el("form", { onsubmit: async e => {
+    e.preventDefault();
+    go.disabled = true; err.textContent = "";
+    try { await submit(input.value); }
+    catch (x) { err.textContent = x.message; input.value = ""; input.focus(); }
+  } }, input, err, el("div", { className: "end" }, cancel && el("button", { type: "button", onclick: cancel }, "Cancel"), go));
+  setTimeout(() => input.focus());
+  return f;
+}
+
+function askKey() {
+  if (document.querySelector("dialog")) return;
+  dialog(d => [
+    el("h2", {}, "Enter the parent key"),
+    el("p", {}, "It's the 6-digit code for SID in the authenticator app on the parent's phone. It changes every 30 seconds."),
+    keyForm("Unlock", async code => { token = (await send({ op: "unlock", code })).token; d.close(); await refresh(true); }, () => d.close()),
+  ]);
+}
+
+function askUninstall() {
+  dialog(d => [
+    el("h2", {}, "Uninstall SID?"),
+    el("p", {}, "All limits, blocks and the shutdown time stop right away. Enter a new key to confirm. A key you've already used won't work, so wait for the next one."),
+    keyForm("Uninstall SID", async code => {
+      await send({ op: "uninstall", code });
+      clearInterval(timer);
+      d.close();
+      document.body.replaceChildren(el("h1", {}, "sid", el("i", { className: "dot" })), el("p", { className: "sum" }, WIN ? "SID is uninstalled. This window closes by itself." : "SID is uninstalled. You can close this window."));
+    }, () => d.close()),
+  ]);
+}
+
+async function pickApp() {
+  const list = el("div", { className: "list" }, el("p", { style: "padding:9px 14px" }, "Looking for apps…"));
+  let apps = [];
+  const find = el("input", { className: "find", type: "search", placeholder: "Search apps", "aria-label": "Search apps", oninput: () => show() });
+  const d = dialog(d => [el("h2", {}, "Add an app"), find, list, el("div", { className: "end" }, el("button", { onclick: () => d.close() }, "Cancel"))]);
+  const show = () => {
+    const q = find.value.trim().toLowerCase();
+    const hit = apps.filter(a => a.name.toLowerCase().includes(q));
+    list.replaceChildren(...hit.map(a => el("button", { onclick: () => {
+      d.close(); open = a.bundle_id;
+      save(c => c.apps.push({ ...a, mode: "limit", minutes: 60 }));
+    } }, a.name)));
+    if (!hit.length) list.append(el("p", { style: "padding:9px 14px" }, `No app by that name. ${WORDS.missing}`));
+  };
+  find.focus();
+  try {
+    const have = new Set(S.config.apps.map(a => a.bundle_id.toLowerCase()));
+    apps = (await send({ op: "apps", token })).filter(a => !have.has(a.bundle_id.toLowerCase()));
+    show();
+  } catch (e) {
+    if (e.message === "LOCKED") { d.close(); token = null; await refresh(true); setTimeout(askKey); }
+    else list.replaceChildren(el("p", { className: "err" }, e.message));
+  }
+}
+
+/* ---- screens ---- */
+const side = (text, ...acts) => el("aside", {},
+  el("h1", { "aria-label": "SID" }, "sid", el("i", { className: "dot" })),
+  el("p", { className: "tag" }, window.__tagline || ""),
+  el("p", { className: "sum" }, text),
+  el("div", { className: "acts" }, acts),
+  el("footer", {}, `Version ${window.__version || "unknown"}`, el("br"), "Developed by 2GS Development"));
+
+function draw(force) {
+  const key = JSON.stringify([S, down], (k, v) => k === "now" ? undefined : k === "usage" ? Object.entries(v).map(([u, m]) => [u, Object.entries(m).map(([a, s]) => [a, Math.floor(s / 15)])]) : v);
+  if (!force && (key === drawn || document.activeElement?.matches("main input"))) return;
+  drawn = key;
+  document.querySelector("main")?.remove();
+  const y = scrollY;
+  let main;
+  if (down) {
+    main = el("main", {}, side("SID's service isn't answering. It restarts by itself within a few seconds. If this stays, run the installer again."));
+  } else if (!S.enrolled) {
+    if (document.querySelector("main.setup")) return;
+    main = el("main", { className: "setup" }, side(S.admin ? "Pair your phone. It will hold the only key that can change SID." : "Log in with an administrator account to finish setting up SID."));
+    if (S.admin) setup(main);
+  } else {
+    const a = S.config.apps;
+    main = el("main", {},
+      side(summary(),
+        S.unlocked && el("button", { className: "go", onclick: pickApp }, "Add an app"),
+        S.unlocked ? el("button", { onclick: async () => { await send({ op: "lock", token }); token = null; open = null; refresh(true); } }, "Lock")
+        : el("button", { className: "go", onclick: askKey }, "Unlock to change"),
+        errText && el("p", { className: "err", role: "alert" }, errText)),
+      el("div", {},
+        a.filter(x => x.mode === "block").map(appPill),
+        shutdownPill(),
+        a.filter(x => x.mode === "limit").map(appPill),
+        S.unlocked && settingsPill()));
+  }
+  document.body.prepend(main);
+  scrollTo(0, y);
+}
+
+async function setup(main) {
+  const { svg, secret } = await send({ op: "setup_begin" });
+  const qr = el("div", { className: "qr" });
+  qr.innerHTML = svg.slice(svg.indexOf("<svg"));
+  main.append(el("section", { className: "card white" },
+    el("ol", {},
+      el("li", {}, `Open an authenticator app on your phone, such as Google Authenticator. Don't use one that also syncs to this ${PC}.`),
+      el("li", {}, "Scan this code. Make sure no one else does."),
+      el("li", {}, "Type the 6 digits it shows.")),
+    qr,
+    el("details", {}, el("summary", { className: "note" }, "Can't scan? Enter this key by hand"), el("p", { className: "secret" }, secret)),
+    keyForm("Pair phone", async code => { token = (await send({ op: "setup_finish", code })).token; open = "settings"; await refresh(true); })));
+}
+
+async function refresh(force) {
+  try { S = await send({ op: "status", token }); down = ""; if (token && !S.unlocked) token = null; }
+  catch (e) { down = e.message; }
+  draw(force);
+}
+
+/* Sid is a pill from the stack with a face, one arm up. */
+const SID = sleepy => `
+<svg class="sid" viewBox="0 0 230 230" aria-hidden="true">
+  <defs>
+    <linearGradient id="g" x1="0" x2="1" y2="1"><stop stop-color="#6C8CFF"/><stop offset=".6" stop-color="#2F5BFF"/><stop offset="1" stop-color="#1D42DC"/></linearGradient>
+    <clipPath id="e"><circle cx="92" cy="98" r="18"/><circle cx="138" cy="98" r="18"/></clipPath>
+  </defs>
+  <g class="body">
+    <rect x="50" y="36" width="130" height="190" rx="65" fill="url(#g)"/>
+    <g class="face">
+      <circle cx="92" cy="98" r="18" fill="#fff"/><circle cx="138" cy="98" r="18" fill="#fff"/>
+      <circle cx="94" cy="101" r="10" fill="#0B0F14"/><circle cx="136" cy="101" r="10" fill="#0B0F14"/>
+      <circle cx="98" cy="97" r="3.5" fill="#fff"/><circle cx="140" cy="97" r="3.5" fill="#fff"/>
+      <g clip-path="url(#e)"><rect class="lids" x="72" y="79" width="86" height="38" fill="#4A70FF"/></g>
+      <ellipse cx="73" cy="123" rx="9" ry="6" fill="#BE0A6E" opacity=".45"/><ellipse cx="157" cy="123" rx="9" ry="6" fill="#BE0A6E" opacity=".45"/>
+      ${sleepy
+        ? `<ellipse class="mouth" cx="115" cy="130" rx="11" ry="12" fill="#0B1A5C"/>`
+        : `<path d="M105 131q10-9 20 0" fill="none" stroke="#0B1A5C" stroke-width="5" stroke-linecap="round"/>`}
+    </g>
+    ${sleepy
+      ? `<path d="M60 66C66 22 120 4 168 26c22 10 30 30 30 46-12-16-24-18-34-12z" fill="#0B1A5C"/>
+         <path d="M58 70c30-16 82-18 112-4" fill="none" stroke="#fff" stroke-width="13" stroke-linecap="round"/>
+         <circle cx="198" cy="76" r="11" fill="#D4F53C"/>`
+      : `<path class="wave" d="M176 138q26-6 30-40" fill="none" stroke="#2F5BFF" stroke-width="20" stroke-linecap="round"/>`}
+    <path d="M58 146q-22 10-20 36" fill="none" stroke="#1D42DC" stroke-width="18" stroke-linecap="round"/>
+  </g>
+  ${sleepy ? ["190,60,20", "200,48,25", "186,52,30"].map(z => { const [x, y, n] = z.split(","); return `<text class="zz" x="${x}" y="${y}" font-size="${n}" font-weight="800" fill="#D4F53C" stroke="#0B1A5C" stroke-width="5" paint-order="stroke">z</text>`; }).join("") : ""}
+</svg>`;
+
+let timer;
+const kind = window.__notice?.[2];
+if (kind === "block" || kind === "time") {
+  document.body.className = `notice buddy ${kind}`;
+  const tell = m => window.ipc.postMessage(m);
+  document.body.innerHTML = SID(kind === "time");
+  document.body.append(el("div", { className: "say white", role: "alert" },
+    el("h2", {}, window.__notice[0]), el("p", {}, window.__notice[1]),
+    el("div", { className: "row" },
+      el("button", { onclick: () => tell("close") }, "OK"),
+      el("button", { className: "go", onclick: () => tell("open") }, "Get my parent"))));
+} else if (window.__notice) {
+  document.body.className = "notice";
+  document.body.append(el("div", { className: "pill navy dark", role: "alert" }, el("h2", {}, window.__notice[0]), el("p", {}, window.__notice[1])));
+} else {
+  refresh(true);
+  timer = setInterval(refresh, 2000);
+}
+</script>

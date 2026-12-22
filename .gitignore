@@ -1,0 +1,10 @@
+target/
+build/
+.DS_Store
+
+# Xcode project made by xcodegen
+mobile/parent-ios/*.xcodeproj/
+# Android build output
+mobile/*/build/
+mobile/*/*/build/
+mobile/*/.gradle/

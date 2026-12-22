@@ -1,0 +1,15 @@
+#!/bin/bash
+# Stops and unlocks an older SID so it can be replaced. Rules and the key stay.
+set -uo pipefail
+label=com.sidcon.sid.daemon
+if launchctl print system/$label >/dev/null 2>&1; then
+  launchctl bootout system/$label || true
+  for _ in $(seq 20); do launchctl print system/$label >/dev/null 2>&1 || break; sleep 0.5; done
+fi
+for f in /Library/LaunchDaemons/$label.plist /Library/PrivilegedHelperTools/$label /Applications/SID.app; do
+  if [ -e "$f" ]; then chflags -R noschg "$f" || exit 1; fi
+done
+# Close an open SID window, or the old version would stay on screen.
+pkill -f '^/Applications/SID.app/Contents/MacOS/SID' || true
+rm -rf /Applications/SID.app
+exit 0
