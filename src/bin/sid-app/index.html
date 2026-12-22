@@ -64,6 +64,7 @@ button:disabled { opacity: .45; }
 .name { font-size: 29px; line-height: 1.15; font-weight: 700; letter-spacing: -.045em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-bottom: 3px; }
 .val { text-align: right; white-space: nowrap; font-weight: 600; font-variant-numeric: tabular-nums; }
 .val small { display: block; font-size: 13px; font-weight: 400; opacity: .85; }
+.pill > .say { margin-top: 6px; font-size: 14px; opacity: .85; max-width: 34em; }
 .bar { height: 6px; border-radius: 6px; margin-top: 12px; background: #ffffff40; overflow: hidden; }
 .bar i { display: block; height: 100%; border-radius: 6px; background: #fff; }
 
@@ -461,8 +462,9 @@ function phonePill(p, i) {
   const st = p.status, rules = current(p);
   const waiting = sent[p.id] && !(st && st.seq >= sent[p.id].seq);
   const val = p.problem ? "Can't reach" : !st ? "Not seen yet" : waiting ? "Sending…" : `Seen ${ago(st.at)}`;
-  const small = p.problem || (st ? st.device : "Turn on Control from a computer on the phone");
-  return pill(`phone:${p.id}`, ["ink", "navy", "royal"][i % 3], p.name, val, small, null, () => [
+  // Longer words go under the name, so the name keeps its room.
+  const say = p.problem || (!st && "Waiting for the phone. On it, unlock SID and turn on Control from a computer.");
+  return pill(`phone:${p.id}`, ["ink", "navy", "royal"][i % 3], p.name, val, st?.device, say && el("p", { className: "say" }, say), () => [
     !rules && el("p", {}, "When the phone checks in, its rules show here. It checks about once a minute while it's on and online."),
     waiting && el("p", { className: "note", style: "color:#fff;opacity:.8" }, `Sent ${ago(sent[p.id].at)}. The phone takes it the next time it checks in.`),
     rules?.android && androidEdit(p, rules.android),
