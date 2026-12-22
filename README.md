@@ -29,7 +29,7 @@ On Windows SID runs as a service, also in Safe Mode. A Store app is known by its
 SID Parent shows each computer's key, so you don't need another authenticator app. Pair a computer by scanning the QR code SID shows at setup, or by typing the key under it. The app opens only with the phone's fingerprint, face or passcode, and locks again when it leaves the screen. Keys stay on the phone: they aren't backed up, and Android blocks screenshots of them.
 
 - Android: `mobile/android/parent`, built by the "Android" workflow. Its APK is signed with a test key for now; install it by allowing installs from your files app.
-- iPhone: `mobile/parent-ios` (run `xcodegen generate` there). The workflow builds it and runs its tests in the Simulator. Putting it on an iPhone needs an Apple Developer account.
+- iPhone: `mobile/ios`, the SIDParent app (run `xcodegen generate` there). The workflow builds it and runs its tests in the Simulator. Putting it on an iPhone needs an Apple Developer account.
 
 A computer that's already paired with another authenticator app shows no QR code again. To move it to SID Parent, reset its key (see Lost phone) and pair again.
 
@@ -46,6 +46,18 @@ Setting it up needs a phone that was just reset, with no Google account added ye
 SID then turns USB debugging off. Holding the phone's buttons to wipe it from recovery mode still removes everything, SID included; Android doesn't let an app stop that. To remove SID properly, unlock it with a key and choose Remove SID.
 
 The "Android" workflow makes SID Device Owner on an emulator and checks that the restrictions are on, blocked apps close and open again, and SID can't be uninstalled or disabled.
+
+## Child's iPhone
+
+SID for iPhone (`mobile/ios`, the SIDChild app) uses Apple's Screen Time (Family Controls), the only way iOS lets an app manage another person's use. Once a parent approves it, SID can't be deleted, and Screen Time can't be turned off for it, without the parent's Apple ID. It blocks the apps, categories and websites you pick, closes apps when their daily limit is reached, closes everything at bedtime, keeps the date and time automatic, and can stop App Store installs. A closed app shows Sid and says the child needs their parent's approval. Every change needs a key from SID Parent.
+
+What it needs:
+
+- An Apple Developer Program membership, with the Family Controls capability added to the app IDs `com.sidcon.sid.child`, `.monitor`, `.shield` and `.shield-action`, and the app group `group.com.sidcon.sid.child`. Apple has to approve Family Controls before the app can go to TestFlight or the App Store; a development build runs on your own devices before that.
+- Your child's iPhone in your Family Sharing group, as a child account.
+- Xcode on a Mac: in `mobile/ios` run `xcodegen generate`, open `SID.xcodeproj`, choose your team, and run SIDChild on the child's iPhone. In SID, choose Set up Screen Time and approve it with your Apple ID, then pair SID Parent.
+
+The "iPhone" workflow builds both apps and runs their tests in the Simulator. Screen Time itself doesn't work in the Simulator, so this app has to be tried on a real iPhone.
 
 ## How it works
 
