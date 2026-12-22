@@ -39,7 +39,7 @@ private struct Heading: View {
     var body: some View { Text(text).font(.system(size: 28, weight: .bold)).foregroundColor(.ink) }
 }
 
-private struct Body: View {
+private struct Para: View {
     let text: String
     var color: Color = .muted
     var body: some View { Text(text).font(.system(size: 16)).foregroundColor(color).fixedSize(horizontal: false, vertical: true) }
@@ -50,9 +50,9 @@ struct SetupView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Heading(text: "Set up SID with Screen Time")
-            Body(text: "SID uses Screen Time, so your child can't turn it off or delete it. This iPhone must belong to a child in your Family Sharing group. You'll be asked for your Apple ID password.")
+            Para(text: "SID uses Screen Time, so your child can't turn it off or delete it. This iPhone must belong to a child in your Family Sharing group. You'll be asked for your Apple ID password.")
             LimeButton(title: "Set up Screen Time", action: model.authorize)
-            if let p = model.authProblem { Body(text: p, color: .dot) }
+            if let p = model.authProblem { Para(text: p, color: .dot) }
         }
     }
 }
@@ -65,7 +65,7 @@ struct PairView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Heading(text: "Pair your phone")
-            Body(text: "In SID Parent on your own phone, choose Add a computer and scan this code. Only you should see it.")
+            Para(text: "In SID Parent on your own phone, choose Add a computer and scan this code. Only you should see it.")
             if let secret = model.pairing, let image = qr(PairingLink.make(secret, device: "iPhone")) {
                 Image(uiImage: image).interpolation(.none).resizable().frame(width: 230, height: 230)
                     .padding(12).background(RoundedRectangle(cornerRadius: 20).fill(Color.white))
@@ -75,7 +75,7 @@ struct PairView: View {
             }
             KeyField(code: $code, label: "Key from SID Parent")
             LimeButton(title: "Pair") { problem = model.pair(code); code = "" }
-            if let problem { Body(text: problem, color: .dot) }
+            if let problem { Para(text: problem, color: .dot) }
         }
     }
 }
@@ -89,7 +89,7 @@ struct KidView: View {
             if Shared.bedtimeNow {
                 Sid().frame(width: 120, height: 120).frame(maxWidth: .infinity)
                 Heading(text: "It's bedtime")
-                Body(text: "Apps open again at \(Rules.clock(model.config.bedtime.until)). You need your parent's approval to use them now.")
+                Para(text: "Apps open again at \(Rules.clock(model.config.bedtime.until)). You need your parent's approval to use them now.")
                     .padding(.bottom, 16)
             }
             Rules_(config: model.config)
@@ -158,7 +158,7 @@ struct ParentView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Heading(text: "Changing SID")
-            Body(text: "Locks again after 5 minutes, or when you leave SID.").padding(.bottom, 6)
+            Para(text: "Locks again after 5 minutes, or when you leave SID.").padding(.bottom, 6)
             Rules_(config: model.config, onBedtime: { bedtime = true })
 
             Button("Choose blocked apps") { pickingBlocked = true }.foregroundColor(.royal).padding(.top, 8)
