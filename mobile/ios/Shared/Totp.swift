@@ -22,6 +22,22 @@ enum Totp {
 enum Base32 {
     private static let alphabet = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567")
 
+    static func encode(_ data: Data) -> String {
+        var out = ""
+        var buffer = 0, bits = 0
+        for b in data {
+            buffer = (buffer << 8) | Int(b)
+            bits += 8
+            while bits >= 5 {
+                bits -= 5
+                out.append(alphabet[(buffer >> bits) & 31])
+            }
+            buffer &= (1 << bits) - 1
+        }
+        if bits > 0 { out.append(alphabet[(buffer << (5 - bits)) & 31]) }
+        return out
+    }
+
     /// Nil if the text isn't a base32 key. Spaces, dashes and padding are ignored.
     static func decode(_ text: String) -> Data? {
         let s = text.uppercased().filter { $0 != " " && $0 != "-" && $0 != "=" }

@@ -1,0 +1,141 @@
+# SID's iPhone apps: run `xcodegen generate` here, then open SID.xcodeproj.
+#   SIDParent  shows the parent keys (your own iPhone)
+#   SIDChild   the child's iPhone, with its Screen Time extensions
+# SIDChild needs an Apple Developer team with the Family Controls capability.
+name: SID
+options:
+  deploymentTarget: { iOS: "16.0" }
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  SIDParent:
+    type: application
+    platform: iOS
+    sources: [Parent, Shared]
+    info:
+      path: Parent/Info.plist
+      properties:
+        CFBundleDisplayName: SID Parent
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSCameraUsageDescription: SID Parent uses the camera to scan the QR code SID shows on your child's computer.
+        NSFaceIDUsageDescription: Face ID keeps your children's keys private.
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.sidcon.sid.parent
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+
+  SIDChild:
+    type: application
+    platform: iOS
+    sources: [Child, ChildCore, Shared]
+    dependencies:
+      - target: SIDChildMonitor
+      - target: SIDChildShield
+      - target: SIDChildShieldAction
+    info:
+      path: Child/Info.plist
+      properties:
+        CFBundleDisplayName: SID
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        ITSAppUsesNonExemptEncryption: false
+    entitlements:
+      path: Child/SIDChild.entitlements
+      properties: &screentime
+        com.apple.developer.family-controls: true
+        com.apple.security.application-groups: [group.com.sidcon.sid.child]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.sidcon.sid.child
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+
+  SIDChildMonitor:
+    type: app-extension
+    platform: iOS
+    sources: [ChildMonitor, ChildCore]
+    info:
+      path: ChildMonitor/Info.plist
+      properties:
+        CFBundleDisplayName: SID Monitor
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.deviceactivity.monitor-extension
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).Monitor
+    entitlements:
+      path: ChildMonitor/SIDChildMonitor.entitlements
+      properties: *screentime
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.sidcon.sid.child.monitor
+
+  SIDChildShield:
+    type: app-extension
+    platform: iOS
+    sources: [ChildShield, ChildCore]
+    info:
+      path: ChildShield/Info.plist
+      properties:
+        CFBundleDisplayName: SID Shield
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.ManagedSettingsUI.shield-configuration-service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).Shield
+    entitlements:
+      path: ChildShield/SIDChildShield.entitlements
+      properties: *screentime
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.sidcon.sid.child.shield
+
+  SIDChildShieldAction:
+    type: app-extension
+    platform: iOS
+    sources: [ChildShieldAction]
+    info:
+      path: ChildShieldAction/Info.plist
+      properties:
+        CFBundleDisplayName: SID Shield Action
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.ManagedSettings.shield-action-service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).Action
+    entitlements:
+      path: ChildShieldAction/SIDChildShieldAction.entitlements
+      properties: *screentime
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.sidcon.sid.child.shield-action
+
+  SIDTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests, Shared, ChildCore]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.sidcon.sid.tests
+
+schemes:
+  SIDParent:
+    build: { targets: { SIDParent: all } }
+  SIDChild:
+    build: { targets: { SIDChild: all } }
+  SIDTests:
+    build: { targets: { SIDTests: [test] } }
+    test: { targets: [SIDTests] }

@@ -1,4 +1,4 @@
-@testable import SIDParent
+
 import XCTest
 
 final class TotpTests: XCTestCase {
