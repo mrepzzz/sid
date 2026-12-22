@@ -3,7 +3,8 @@ use crate::sys;
 use chrono::{DateTime, NaiveDateTime};
 use serde_json::{json, Value};
 use sid::clock::Clock;
-use sid::model::{Config, Request, State};
+use sid::model::{Config, Phone, Request, State};
+use sid::remote::Link;
 use sid::rules::{self, Downtime};
 use sid::totp;
 use std::collections::HashMap;
@@ -295,6 +296,55 @@ impl Core {
                 self.save()?;
                 Ok(json!({}))
             }
+            Request::Phones { token } => {
+                self.need(uid, &token)?;
+                // The caller asks the relay for each phone's status, outside the lock.
+                Ok(json!(self.state.phones))
+            }
+            Request::PhoneAdd { token, name, link } => {
+                self.need(uid, &token)?;
+                let l = Link::parse(&link)?;
+                if self.state.phones.iter().any(|p| Link::parse(&p.link).is_ok_and(|o| o.key == l.key)) {
+                    return Err("That phone is already here.".into());
+                }
+                if self.state.phones.len() >= 20 {
+                    return Err("SID can control up to 20 phones.".into());
+                }
+                let name: String = name.trim().chars().take(40).collect();
+                let mut id = [0u8; 6];
+                getrandom::getrandom(&mut id).map_err(|e| e.to_string())?;
+                self.state.phones.push(Phone {
+                    id: data_encoding::HEXLOWER.encode(&id),
+                    name: if name.is_empty() { "Phone".into() } else { name },
+                    link: l.text(),
+                });
+                self.save()?;
+                Ok(json!({}))
+            }
+            Request::PhoneRemove { token, id } => {
+                self.need(uid, &token)?;
+                self.state.phones.retain(|p| p.id != id);
+                self.save()?;
+                Ok(json!({}))
+            }
+            Request::PhoneSend { token, id, rules } => {
+                self.need(uid, &token)?;
+                let (_, link) = self.phone(&id)?;
+                let mut msg = rules;
+                let obj = msg.as_object_mut().ok_or("Bad rules.")?;
+                // Each message must be newer than the last one the phone took.
+                let after = obj.get("after").and_then(Value::as_i64).unwrap_or(0);
+                let now_ms = (self.unix_now() * 1000) as i64;
+                obj.remove("after");
+                obj.insert("v".into(), json!(1));
+                obj.insert("seq".into(), json!(now_ms.max(after + 1)));
+                let body = serde_json::to_vec(&msg).map_err(|e| e.to_string())?;
+                if body.len() > 48 * 1024 {
+                    return Err("Too many rules to send at once.".into());
+                }
+                // The caller sends it to the relay, outside the lock.
+                Ok(json!({ "url": link.url("rules"), "sealed": link.seal("rules", &body) }))
+            }
             Request::Uninstall { code } => {
                 let s = self.secret()?;
                 self.check(uid, &s, &code)?;
@@ -302,6 +352,11 @@ impl Core {
                 Ok(json!({}))
             }
         }
+    }
+
+    fn phone(&self, id: &str) -> Result<(Phone, Link), String> {
+        let p = self.state.phones.iter().find(|p| p.id == id).ok_or("That phone isn't here anymore.")?;
+        Ok((p.clone(), Link::parse(&p.link)?))
     }
 
     fn can_set_up(&self, me: Option<&sys::User>) -> Result<(), String> {
@@ -360,6 +415,34 @@ mod tests {
         let t = c.handle(uid.clone(), Request::Unlock { code: key(&k) }).unwrap()["token"].as_str().unwrap().to_string();
         assert!(c.handle(other(&uid), Request::Save { token: t.clone(), config: cfg.clone() }).is_err(), "other user");
         assert!(c.handle(uid.clone(), Request::Save { token: t, config: cfg }).is_ok());
+    }
+
+    #[test]
+    fn phones_need_the_key_and_messages_count_up() {
+        let (mut c, k, uid) = core("phones");
+        let link = Link { relay: "https://relay.example".into(), key: vec![5; 32] }.text();
+        let add = |t: &str| Request::PhoneAdd { token: t.into(), name: " Ana's phone ".into(), link: link.clone() };
+        assert_eq!(c.handle(uid.clone(), add("guess")).unwrap_err(), "LOCKED");
+        assert_eq!(c.handle(uid.clone(), Request::Phones { token: "guess".into() }).unwrap_err(), "LOCKED");
+        let t = c.handle(uid.clone(), Request::Unlock { code: key(&k) }).unwrap()["token"].as_str().unwrap().to_string();
+        c.handle(uid.clone(), add(&t)).unwrap();
+        assert!(c.handle(uid.clone(), add(&t)).unwrap_err().contains("already"));
+        assert!(c.handle(uid.clone(), Request::PhoneAdd { token: t.clone(), name: "x".into(), link: "nonsense".into() }).is_err());
+        let id = c.state.phones[0].id.clone();
+        assert_eq!(c.state.phones[0].name, "Ana's phone");
+
+        // The message is sealed for this phone, and newer than the one the phone last took.
+        let far = 9_000_000_000_000i64;
+        let plan = c.handle(uid.clone(), Request::PhoneSend { token: t.clone(), id: id.clone(), rules: json!({"after": far, "android": {}}) }).unwrap();
+        let l = Link::parse(&link).unwrap();
+        assert_eq!(plan["url"], l.url("rules"));
+        let msg: Value = serde_json::from_slice(&l.open("rules", plan["sealed"].as_str().unwrap()).unwrap()).unwrap();
+        assert_eq!(msg["seq"], far + 1);
+        assert!(msg.get("after").is_none());
+
+        c.handle(uid.clone(), Request::PhoneRemove { token: t.clone(), id: id.clone() }).unwrap();
+        assert!(c.handle(uid.clone(), Request::PhoneSend { token: t, id, rules: json!({}) }).is_err());
+        assert!(Core::load(c.dir.clone()).unwrap().state.phones.is_empty());
     }
 
     #[test]

@@ -1,3 +1,4 @@
+import BackgroundTasks
 import FamilyControls
 import Security
 import SwiftUI
@@ -7,12 +8,31 @@ struct SIDChildApp: App {
     @StateObject private var model = ChildModel()
     @Environment(\.scenePhase) private var phase
 
+    init() {
+        // Now and then iOS wakes SID in the background to check for rules from the computer.
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: Sync.task, using: nil) { task in
+            let work = Task {
+                await Sync.run()
+                task.setTaskCompleted(success: true)
+            }
+            task.expirationHandler = { work.cancel() }
+            SIDChildApp.scheduleSync()
+        }
+    }
+
+    static func scheduleSync() {
+        guard Sync.link != nil else { return }
+        let r = BGAppRefreshTaskRequest(identifier: Sync.task)
+        r.earliestBeginDate = Date(timeIntervalSinceNow: 15 * 60)
+        try? BGTaskScheduler.shared.submit(r)
+    }
+
     var body: some Scene {
         WindowGroup {
             ChildRoot()
                 .environmentObject(model)
                 .onChange(of: phase) { p in
-                    if p == .active { model.refresh() } else if p == .background { model.lock() }
+                    if p == .active { model.refresh(); model.sync() } else if p == .background { model.lock(); SIDChildApp.scheduleSync() }
                 }
         }
     }
@@ -56,6 +76,10 @@ final class ChildModel: ObservableObject {
     @Published var config = ChildConfig()
     @Published var authProblem: String?
     @Published var pairing: Data?
+    @Published var remote: String?
+    @Published var remoteProblem: String?
+    @Published var remoteSent: Date?
+    private var syncTimer: Timer?
     private var unlockedUntil = Date.distantPast
     private let sessionLength: TimeInterval = 5 * 60
 
@@ -72,6 +96,50 @@ final class ChildModel: ObservableObject {
             pairing = Data(bytes)
         }
         if authorized && paired { Enforce.apply(config) }
+        remote = unlocked ? Sync.link?.text : nil
+        remoteProblem = Sync.problem
+        remoteSent = Sync.lastSent
+        if syncTimer == nil {
+            syncTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+                Task { @MainActor in self?.sync() }
+            }
+        }
+    }
+
+    /// Checks the relay for rules from the computer and reports back.
+    func sync() {
+        guard authorized, paired, Sync.link != nil else { return }
+        Task {
+            await Sync.run()
+            refresh()
+        }
+    }
+
+    /// Turns on remote control with a new key. The old link stops working.
+    func makeRemote(relay: String) -> String? {
+        if let p = RemoteLink.problem(relay) { return p }
+        guard Date() < unlockedUntil else { lock(); return "Unlock SID again first." }
+        unlockedUntil = Date().addingTimeInterval(sessionLength)
+        let link = RemoteLink.make(relay: relay)
+        Sync.relay = link.relay
+        Sync.link = link
+        Sync.problem = nil
+        refresh()
+        sync()
+        return nil
+    }
+
+    func stopRemote() {
+        guard Date() < unlockedUntil else { lock(); return }
+        Sync.link = nil
+        Sync.problem = nil
+        refresh()
+    }
+
+    func keepOpen() -> Bool {
+        guard Date() < unlockedUntil else { lock(); return false }
+        unlockedUntil = Date().addingTimeInterval(sessionLength)
+        return true
     }
 
     /// Screen Time asks for the parent's Apple ID, so only a parent in Family Sharing can allow it.
@@ -108,6 +176,7 @@ final class ChildModel: ObservableObject {
         if let problem = check(code) { return problem }
         unlockedUntil = Date().addingTimeInterval(sessionLength)
         unlocked = true
+        remote = Sync.link?.text
         return nil
     }
 
@@ -135,12 +204,14 @@ final class ChildModel: ObservableObject {
         Shared.save(c)
         config = c
         Enforce.apply(c)
+        sync()
         return true
     }
 
     func lock() {
         unlockedUntil = .distantPast
         unlocked = false
+        remote = nil
     }
 
     /// Needs a new key even while unlocked.
@@ -148,6 +219,7 @@ final class ChildModel: ObservableObject {
         if let problem = check(code) { return problem }
         Enforce.release()
         ChildKey.delete()
+        Sync.link = nil
         UserDefaults.standard.removeObject(forKey: "gate")
         AuthorizationCenter.shared.revokeAuthorization { _ in }
         lock()

@@ -7,6 +7,7 @@
 #![allow(clippy::clone_on_copy)]
 mod core;
 mod enforce;
+mod relay;
 mod sys;
 
 use crate::core::Core;
@@ -97,9 +98,20 @@ fn start(args: Vec<String>) -> Result<(), String> {
             let reply = match serde_json::from_str::<Request>(line) {
                 Err(e) => Err(format!("Bad request: {e}")),
                 Ok(req) => {
-                    let wants_apps = matches!(req, Request::Apps { .. });
+                    enum After { Nothing, Apps, Phones, Send }
+                    let after = match req {
+                        Request::Apps { .. } => After::Apps,
+                        Request::Phones { .. } => After::Phones,
+                        Request::PhoneSend { .. } => After::Send,
+                        _ => After::Nothing,
+                    };
                     let r = lock(&c1).handle(uid, req);
-                    if wants_apps && r.is_ok() { Ok(list_apps(&c1)) } else { r }
+                    match (after, r) {
+                        (After::Apps, Ok(_)) => Ok(list_apps(&c1)),
+                        (After::Phones, Ok(list)) => Ok(relay::phones(list)),
+                        (After::Send, Ok(plan)) => relay::send(plan),
+                        (_, r) => r,
+                    }
                 }
             };
             match reply {

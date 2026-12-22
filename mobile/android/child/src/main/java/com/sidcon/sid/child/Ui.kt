@@ -81,6 +81,9 @@ class ChildActions(
     val remove: (String) -> String?,
     val openUsage: () -> Unit,
     val touch: () -> Boolean,
+    val makeRemote: (String) -> String?,
+    val stopRemote: () -> Unit,
+    val copy: (String) -> Unit,
 )
 
 private val title = SidType.display
@@ -289,6 +292,8 @@ private fun Parent(v: View, a: ChildActions) {
         }
     }
     }
+    Spacer(Modifier.height(28.dp))
+    Remote(v, a)
     Spacer(Modifier.height(20.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         LimeButton("Lock", a.lock)
@@ -435,4 +440,50 @@ private fun qr(text: String): Bitmap {
     val m = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 512, 512)
     val px = IntArray(m.width * m.height) { if (m[it % m.width, it / m.width]) 0xFF0B0F14.toInt() else 0xFFFFFFFF.toInt() }
     return Bitmap.createBitmap(px, m.width, m.height, Bitmap.Config.ARGB_8888)
+}
+
+/** Remote control from SID on the parent's computer, through a relay. */
+@Composable
+private fun Remote(v: View, a: ChildActions) {
+    var relay by remember { mutableStateOf(v.relay) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var showing by remember { mutableStateOf(false) }
+    Text("Control from a computer", style = SidType.heading)
+    Spacer(Modifier.height(8.dp))
+    Card {
+        if (v.remote == null) {
+            Text("Change this phone's rules from SID on your Mac or PC, from anywhere. Changes go through a relay, sealed so only your computer and this phone can read them.", style = body)
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(
+                value = relay,
+                onValueChange = { relay = it.trim() },
+                label = { Text("Relay address") },
+                placeholder = { Text("https://sid-relay.example.workers.dev") },
+                singleLine = true,
+                shape = RoundedCornerShape(18.dp),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(12.dp))
+            LimeButton("Turn on", { problem = a.makeRemote(relay) })
+        } else {
+            Text("On. In SID on your computer, unlock it, choose Phones, then Add a phone, and paste this link.", style = body)
+            Spacer(Modifier.height(10.dp))
+            if (showing) {
+                SelectionContainer { Text(v.remote, style = SidType.code.copy(color = Ink)) }
+            } else {
+                Text("The link is hidden. It works like a key, so keep it private.", style = SidType.small)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { if (a.touch()) showing = !showing }) { Text(if (showing) "Hide link" else "Show link", color = Royal) }
+                TextButton(onClick = { if (a.touch()) a.copy(v.remote) }) { Text("Copy", color = Royal) }
+                TextButton(onClick = a.stopRemote) { Text("Turn off", color = Dot) }
+            }
+            Text(
+                v.remoteProblem ?: if (v.remoteSent > 0) "Last checked in with the relay at ${java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(v.remoteSent))}." else "Connecting to the relay…",
+                style = SidType.small.copy(color = if (v.remoteProblem != null) Dot else Muted),
+            )
+        }
+        problem?.let { Problem(it) }
+    }
 }

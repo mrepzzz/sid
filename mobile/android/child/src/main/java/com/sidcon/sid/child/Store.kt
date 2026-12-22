@@ -43,6 +43,33 @@ class Store(context: Context) {
         prefs.edit().putStringSet("warned", kept + key).apply()
     }
 
+    /** The remote link's key, sealed like the parent key. Null when remote control is off. */
+    var remote: String?
+        get() = prefs.getString("remote", null)?.let(::open)?.let { String(it) }
+        set(value) = prefs.edit().putString("remote", value?.toByteArray()?.let(::seal)).apply()
+
+    /** The last relay address used, so a new link can reuse it. */
+    var relay: String
+        get() = prefs.getString("relay", "") ?: ""
+        set(value) = prefs.edit().putString("relay", value).apply()
+
+    /** Number of the last rules taken from the computer; older ones are refused. */
+    var remoteSeq: Long
+        get() = prefs.getLong("remoteSeq", 0)
+        set(value) = prefs.edit().putLong("remoteSeq", value).apply()
+
+    var remoteLastSent: Long
+        get() = prefs.getLong("remoteSent", 0)
+        set(value) = prefs.edit().putLong("remoteSent", value).apply()
+
+    var remoteLastStatus: String
+        get() = prefs.getString("remoteStatus", "") ?: ""
+        set(value) = prefs.edit().putString("remoteStatus", value).apply()
+
+    var remoteProblem: String?
+        get() = prefs.getString("remoteProblem", null)
+        set(value) = prefs.edit().putString("remoteProblem", value).apply()
+
     fun clear() = prefs.edit().clear().commit()
 
     private fun seal(plain: ByteArray): String {

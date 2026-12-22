@@ -1,0 +1,9 @@
+# Deploy with: npx wrangler deploy  (see README.md)
+name = "sid-relay"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+
+[[kv_namespaces]]
+binding = "BOXES"
+# Put the id that `npx wrangler kv namespace create BOXES` prints here.
+id = "REPLACE_WITH_YOUR_KV_ID"

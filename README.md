@@ -59,6 +59,10 @@ What it needs:
 
 The "iPhone" workflow builds both apps and runs their tests in the Simulator. Screen Time itself doesn't work in the Simulator, so this app has to be tried on a real iPhone.
 
+## Control phones from your computer
+
+SID on your Mac or PC can change the rules on your children's Android phones and iPhones from anywhere: bedtime, installs, and each app's limit (on an iPhone, the apps for a limit are still chosen on the iPhone, because Apple keeps that list there). Changes go through a relay that you run on Cloudflare's free plan. They are sealed on your computer and the phone with a key the relay never sees, so the relay can't read or change them. [relay/README.md](relay/README.md) explains how to set it up and connect a phone.
+
 ## How it works
 
 | Part | Runs as | Job |

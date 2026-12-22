@@ -174,6 +174,8 @@ struct ParentView: View {
             }
             .padding(.top, 20)
 
+            RemoteCard().padding(.top, 20)
+
             HStack(spacing: 16) {
                 LimeButton(title: "Lock", action: model.lock)
                 Button("Remove SID") { removing = true }.font(SidFont.strong).foregroundColor(.dot)
@@ -306,5 +308,50 @@ private extension String {
             let s = index(startIndex, offsetBy: i)
             return String(self[s..<(index(s, offsetBy: n, limitedBy: endIndex) ?? endIndex)])
         }.joined(separator: " ")
+    }
+}
+
+/// Remote control from SID on the parent's computer, through a relay.
+struct RemoteCard: View {
+    @EnvironmentObject var model: ChildModel
+    @State private var relay = Sync.relay
+    @State private var problem: String?
+    @State private var showing = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Control from a computer").style(SidFont.heading, .ink)
+            Card {
+                if let link = model.remote {
+                    Para(text: "On. In SID on your computer, unlock it, choose Phones, then Add a phone, and paste this link. Apps can only be chosen here on the iPhone; the computer changes bedtime, installs and time limits.")
+                    if showing {
+                        Text(link).style(SidFont.code, .ink).textSelection(.enabled)
+                    } else {
+                        Text("The link is hidden. It works like a key, so keep it private.").style(SidFont.small)
+                    }
+                    HStack(spacing: 18) {
+                        Button(showing ? "Hide link" : "Show link") { if model.keepOpen() { showing.toggle() } }
+                        Button("Copy") {
+                            if model.keepOpen() {
+                                // Kept on this iPhone only, and gone after 2 minutes.
+                                UIPasteboard.general.setItems([[UIPasteboard.typeAutomatic: link]], options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(120)])
+                            }
+                        }
+                        Button("Turn off") { model.stopRemote() }.foregroundColor(.dot)
+                    }
+                    .font(SidFont.strong).foregroundColor(.royal)
+                    Text(model.remoteProblem ?? model.remoteSent.map { "Last checked in with the relay at \($0.formatted(date: .omitted, time: .shortened))." } ?? "Connecting to the relay…")
+                        .style(SidFont.small, model.remoteProblem == nil ? .muted : .dot)
+                } else {
+                    Para(text: "Change this iPhone's bedtime, installs and time limits from SID on your Mac or PC. Changes go through a relay, sealed so only your computer and this iPhone can read them.")
+                    TextField("https://sid-relay.example.workers.dev", text: $relay)
+                        .font(SidFont.body)
+                        .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .padding(16).background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.paper))
+                    LimeButton(title: "Turn on") { problem = model.makeRemote(relay: relay) }
+                }
+                if let problem { Para(text: problem, color: .dot) }
+            }
+        }
     }
 }

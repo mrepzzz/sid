@@ -27,6 +27,7 @@ class Boot : BroadcastReceiver() {
 class Guard : Service() {
     private lateinit var thread: HandlerThread
     private lateinit var handler: Handler
+    private var ticks = 0L
 
     private val tick = object : Runnable {
         override fun run() {
@@ -34,6 +35,14 @@ class Guard : Service() {
                 Enforcer.run(this@Guard)
             } catch (e: Exception) {
                 android.util.Log.e("SID", "enforcing failed", e)
+            }
+            // About once a minute, see if the parent sent new rules from a computer.
+            if (ticks++ % (60_000 / TICK_MS) == 0L) {
+                try {
+                    Sync.run(this@Guard)
+                } catch (e: Exception) {
+                    android.util.Log.e("SID", "remote sync failed", e)
+                }
             }
             handler.postDelayed(this, TICK_MS)
         }
@@ -57,6 +66,7 @@ class Guard : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == NOW) handler.post { runCatching { Enforcer.run(this) } }
+        if (intent?.action == SYNC) handler.post { runCatching { Sync.run(this) } }
         return START_STICKY
     }
 
@@ -70,6 +80,12 @@ class Guard : Service() {
     companion object {
         const val TICK_MS = 5_000L
         private const val NOW = "com.sidcon.sid.child.NOW"
+        private const val SYNC = "com.sidcon.sid.child.SYNC"
+
+        /** Checks the relay right away, after remote control is turned on. */
+        fun sync(ctx: Context) {
+            if (Policy.isOwner(ctx)) ctx.startForegroundService(Intent(ctx, Guard::class.java).setAction(SYNC))
+        }
 
         fun start(ctx: Context) {
             if (Policy.isOwner(ctx)) ctx.startForegroundService(Intent(ctx, Guard::class.java))

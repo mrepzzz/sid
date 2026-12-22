@@ -139,6 +139,17 @@ pub struct State {
     /// When the Mac's clock was last found changed.
     #[serde(default)]
     pub clock_changed: Option<String>,
+    /// Children's phones this computer controls through a relay.
+    #[serde(default)]
+    pub phones: Vec<Phone>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Phone {
+    pub id: String,
+    pub name: String,
+    /// The remote link the phone showed: the relay's address and the key.
+    pub link: String,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -154,4 +165,10 @@ pub enum Request {
     AddTime { token: String, bundle_id: String, minutes: u32 },
     SkipShutdown { token: String, skip: bool },
     Uninstall { code: String },
+    /// The phones, each with the latest status it sent.
+    Phones { token: String },
+    PhoneAdd { token: String, name: String, link: String },
+    PhoneRemove { token: String, id: String },
+    /// Send new rules to a phone. `rules` is what the phone's app understands.
+    PhoneSend { token: String, id: String, rules: serde_json::Value },
 }

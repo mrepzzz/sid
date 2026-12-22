@@ -86,6 +86,8 @@ label.check input { width: 20px; height: 20px; margin: 1px 0 0; accent-color: va
 label.check small, .note { display: block; font-size: 13px; color: #48506b; }
 .warn { padding: 13px 17px; border-radius: 18px; background: #0b1a5c12; font-size: 14px; }
 .err { color: #A1005A; font-weight: 600; min-height: 1.45em; }
+select.pick { border: 0; border-radius: 14px; padding: 8px 12px; font: inherit; font-weight: 600; color: #fff; background: #ffffff2b; color-scheme: dark; }
+textarea.find { display: block; box-sizing: border-box; }
 
 dialog { border: 0; padding: 30px 32px 26px; width: min(400px, calc(100vw - 48px)); border-radius: 40px; color: var(--ink); background: #fff; box-shadow: 0 30px 80px #0b1a5c66; }
 dialog::backdrop { background: #0b1a5c80; }
@@ -159,7 +161,7 @@ const el = (tag, props = {}, ...kids) => {
     else if (k in e && k !== "list") e[k] = v;
     else e.setAttribute(k, v);
   }
-  e.append(...kids.flat().filter(k => k != null && k !== false));
+  e.append(...kids.flat(Infinity).filter(k => k != null && k !== false));
   return e;
 };
 const pressed = (label, on, onclick, aria) => {
@@ -180,6 +182,8 @@ const send = req => new Promise((ok, no) => {
 });
 
 let token = null, S = null, open = null, drawn = "", down = "", errText = "";
+/* Phones controlled from here: "here" shows this computer, "phones" the phones. */
+let view = "here", P = null, pErr = "", sent = {};
 
 /* ---- words ---- */
 const dur = m => {
@@ -408,6 +412,166 @@ async function pickApp() {
   }
 }
 
+/* ---- phones, through the relay ---- */
+const hm = m => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+const mins = t => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
+const ago = ms => {
+  const m = Math.round((Date.now() - ms) / 60000);
+  return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} hr ago` : `${Math.round(m / 1440)} days ago`;
+};
+const CHOICES = [["Allowed", null], ["30 min a day", 30], ["1 hr a day", 60], ["1 hr 30 min a day", 90], ["2 hr a day", 120], ["3 hr a day", 180], ["4 hr a day", 240], ["Blocked", "block"]];
+
+async function loadPhones() {
+  try { P = await send({ op: "phones", token }); pErr = ""; }
+  catch (e) {
+    if (e.message === "LOCKED") { token = null; view = "here"; await refresh(true); return; }
+    pErr = e.message;
+  }
+  if (view === "phones") draw(true);
+}
+
+/* What the phone will be set to: the rules just sent until the phone reports taking them. */
+function current(p) {
+  const s = sent[p.id];
+  if (s && !(p.status && p.status.seq >= s.seq)) return s.rules;
+  if (!p.status) return null;
+  return p.status.platform === "android" ? { android: structuredClone(p.status.config) } : { ios: {
+    bedtime: p.status.bedtime, blockInstalls: p.status.blockInstalls,
+    limits: p.status.limits.map(l => ({ id: l.id, minutes: l.minutes, apps: l.apps })), blocked: p.status.blocked } };
+}
+
+async function sendRules(p, change) {
+  const rules = structuredClone(current(p));
+  change(rules.android || rules.ios);
+  const ios = rules.ios && { bedtime: rules.ios.bedtime, blockInstalls: rules.ios.blockInstalls,
+    limits: rules.ios.limits.map(l => ({ id: l.id, minutes: l.minutes })), clearBlocked: !!rules.ios.clearBlocked };
+  try {
+    pErr = "";
+    await send({ op: "phone_send", token, id: p.id, rules: { after: Math.max(p.status?.seq || 0, sent[p.id]?.seq || 0), ...(rules.android ? { android: rules.android } : { ios }) } });
+    // The service numbers each message with the time; the phone reports the number it took.
+    sent[p.id] = { seq: Date.now() - 5000, rules, at: Date.now() };
+  } catch (e) {
+    if (e.message === "LOCKED") { token = null; view = "here"; await refresh(true); askKey(); return; }
+    pErr = e.message;
+  }
+  draw(true);
+}
+
+function phonePill(p, i) {
+  const st = p.status, rules = current(p);
+  const waiting = sent[p.id] && !(st && st.seq >= sent[p.id].seq);
+  const val = p.problem ? "Can't reach" : !st ? "Not seen yet" : waiting ? "Sending…" : `Seen ${ago(st.at)}`;
+  const small = p.problem || (st ? st.device : "Turn on Control from a computer on the phone");
+  return pill(`phone:${p.id}`, ["ink", "navy", "royal"][i % 3], p.name, val, small, null, () => [
+    !rules && el("p", {}, "When the phone checks in, its rules show here. It checks about once a minute while it's on and online."),
+    waiting && el("p", { className: "note", style: "color:#fff;opacity:.8" }, `Sent ${ago(sent[p.id].at)}. The phone takes it the next time it checks in.`),
+    rules?.android && androidEdit(p, rules.android),
+    rules?.ios && iosEdit(p, rules.ios),
+    el("div", { className: "row split" },
+      el("span", {}, "Stop controlling this phone from here"),
+      el("button", { onclick: () => { if (confirm(`Remove ${p.name} from this ${PC}? The phone keeps its rules.`)) act({ op: "phone_remove", id: p.id }).then(loadPhones); } }, "Remove phone")),
+  ]);
+}
+
+function bedtimeEdit(p, b, set) {
+  return [
+    el("div", { className: "row split" },
+      el("strong", {}, "Bedtime"),
+      el("div", { className: "seg", role: "group" },
+        pressed("On", b.on, () => sendRules(p, r => set(r).on = true)),
+        pressed("Off", !b.on, () => sendRules(p, r => set(r).on = false)))),
+    b.on && el("div", { className: "row", style: "gap:22px" },
+      ...[["from", "Starts"], ["until", "Ends"]].map(([k, label]) => el("label", { className: "row" }, label, el("input", {
+        type: "time", value: hm(b[k]),
+        onkeydown: e => e.key === "Enter" && e.target.blur(),
+        onblur: e => { const v = e.target.value; if (v && mins(v) !== b[k]) sendRules(p, r => set(r)[k] = mins(v)); },
+      })))),
+  ];
+}
+
+function androidEdit(p, c) {
+  const st = p.status || {}, apps = st.apps || [];
+  const open10 = Date.now() < c.installsUntil;
+  return [
+    ...bedtimeEdit(p, c.bedtime, r => r.bedtime),
+    el("div", { className: "row split" },
+      el("strong", {}, "Installing apps"),
+      el("div", { className: "seg", role: "group" },
+        pressed("Allowed", !c.blockInstalls, () => sendRules(p, r => r.blockInstalls = false)),
+        pressed("Blocked", c.blockInstalls, () => sendRules(p, r => r.blockInstalls = true)))),
+    c.blockInstalls && el("div", { className: "row" },
+      open10 ? el("span", {}, "Open for a few minutes.") : el("button", { onclick: () => sendRules(p, r => r.installsUntil = Date.now() + 10 * 60000) }, "Allow any install for 10 minutes")),
+    st.usage === false && el("p", { className: "note", style: "color:#fff;opacity:.85" }, "Usage access is off on the phone, so apps with a time limit stay closed. Turn it on in SID on the phone."),
+    el("strong", {}, "Apps"),
+    el("div", { style: "display:grid;gap:6px" }, apps.map(a => {
+      const r = c.rules[a.pkg], now = !r || r.mode === "ALLOW" ? null : r.mode === "BLOCK" ? "block" : r.minutes;
+      const used = st.used?.[a.pkg];
+      return el("label", { className: "row split" },
+        el("span", {}, a.name, used ? el("small", { style: "display:block;opacity:.75" }, `Used ${dur(used)} today`) : null),
+        el("select", {
+          className: "pick", "aria-label": `Rule for ${a.name}`,
+          onchange: e => { const v = CHOICES[+e.target.value][1]; sendRules(p, x => {
+            if (v === null) delete x.rules[a.pkg];
+            else x.rules[a.pkg] = v === "block" ? { mode: "BLOCK", minutes: 60 } : { mode: "LIMIT", minutes: v };
+          }); },
+        }, CHOICES.map(([label, v], k) => el("option", { value: k, selected: v === now || (typeof now === "number" && v === now) }, label)),
+          typeof now === "number" && !CHOICES.some(([, v]) => v === now) ? el("option", { value: -1, selected: true }, `${dur(now)} a day`) : null));
+    })),
+  ];
+}
+
+function iosEdit(p, c) {
+  return [
+    ...bedtimeEdit(p, c.bedtime, r => r.bedtime),
+    el("div", { className: "row split" },
+      el("strong", {}, "New apps from the App Store"),
+      el("div", { className: "seg", role: "group" },
+        pressed("Allowed", !c.blockInstalls, () => sendRules(p, r => r.blockInstalls = false)),
+        pressed("Blocked", c.blockInstalls, () => sendRules(p, r => r.blockInstalls = true)))),
+    el("strong", {}, "Time limits"),
+    !c.limits.length && el("p", {}, "None yet. Apps can only be chosen on the iPhone, because Apple keeps the list there."),
+    c.limits.map(l => el("div", { className: "row split" },
+      el("span", {}, l.apps === 1 ? "1 app" : `${l.apps} apps`),
+      el("div", { className: "row" },
+        el("select", { className: "pick", "aria-label": "Daily limit", onchange: e => { const v = +e.target.value; sendRules(p, x => x.limits.find(y => y.id === l.id).minutes = v); } },
+          [15, 30, 45, 60, 90, 120, 180, 240].map(m => el("option", { value: m, selected: m === l.minutes }, `${dur(m)} a day`)),
+          ![15, 30, 45, 60, 90, 120, 180, 240].includes(l.minutes) && el("option", { value: l.minutes, selected: true }, `${dur(l.minutes)} a day`)),
+        el("button", { onclick: () => sendRules(p, x => x.limits = x.limits.filter(y => y.id !== l.id)) }, "Remove")))),
+    c.blocked > 0 && !c.clearBlocked && el("div", { className: "row split" },
+      el("span", {}, c.blocked === 1 ? "1 app or site blocked" : `${c.blocked} apps and sites blocked`),
+      el("button", { onclick: () => sendRules(p, x => { x.clearBlocked = true; x.blocked = 0; }) }, "Unblock all")),
+  ];
+}
+
+function addPhone() {
+  const err = el("p", { className: "err", role: "alert" });
+  const name = el("input", { className: "find", placeholder: "Name, such as Ana's phone", "aria-label": "Name", maxLength: 40 });
+  const link = el("textarea", { className: "find", rows: 3, placeholder: "https://…#…", "aria-label": "Remote link", style: "border-radius:22px;resize:none;font:13px ui-monospace,monospace" });
+  const go = el("button", { className: "go", type: "submit" }, "Add phone");
+  dialog(d => [
+    el("h2", {}, "Add a phone"),
+    el("p", {}, "On your child's phone, unlock SID, turn on Control from a computer, and copy the link. Paste it here."),
+    el("form", { onsubmit: async e => {
+      e.preventDefault(); go.disabled = true; err.textContent = "";
+      try { await send({ op: "phone_add", token, name: name.value, link: link.value }); d.close(); await loadPhones(); }
+      catch (x) { err.textContent = x.message === "LOCKED" ? "SID locked again. Unlock it and try once more." : x.message; go.disabled = false; }
+    } }, name, link, err, el("div", { className: "end" }, el("button", { type: "button", onclick: () => d.close() }, "Cancel"), go)),
+  ]);
+  setTimeout(() => name.focus());
+}
+
+function phonesMain() {
+  return el("main", {},
+    side(P === null ? "Checking your children's phones…" : P.length ? "Change a phone's rules here. It takes them the next time it checks in, usually within a minute." : "Control your children's phones from here, wherever they are.",
+      el("button", { className: "go", onclick: addPhone }, "Add a phone"),
+      el("button", { onclick: () => { view = "here"; open = null; draw(true); } }, `Back to this ${PC}`),
+      pErr && el("p", { className: "err", role: "alert" }, pErr)),
+    el("div", {},
+      P === null ? null : P.length ? P.map(phonePill)
+        : el("section", { className: "card white" }, el("h2", {}, "No phones yet"),
+          el("p", {}, "SID on Android and iPhone can be controlled from this computer through a relay you set up once. The README explains how."))));
+}
+
 /* ---- screens ---- */
 const side = (text, ...acts) => el("aside", {},
   el("h1", { "aria-label": "SID" }, "sid", el("i", { className: "dot" })),
@@ -418,7 +582,7 @@ const side = (text, ...acts) => el("aside", {},
 
 function draw(force) {
   const key = JSON.stringify([S, down], (k, v) => k === "now" ? undefined : k === "usage" ? Object.entries(v).map(([u, m]) => [u, Object.entries(m).map(([a, s]) => [a, Math.floor(s / 15)])]) : v);
-  if (!force && (key === drawn || document.activeElement?.matches("main input"))) return;
+  if (!force && (key === drawn || document.activeElement?.matches("main input, main select"))) return;
   drawn = key;
   document.querySelector("main")?.remove();
   const y = scrollY;
@@ -429,11 +593,14 @@ function draw(force) {
     if (document.querySelector("main.setup")) return;
     main = el("main", { className: "setup" }, side(S.admin ? "Pair your phone. It will hold the only key that can change SID." : "Log in with an administrator account to finish setting up SID."));
     if (S.admin) setup(main);
+  } else if (view === "phones" && S.unlocked) {
+    main = phonesMain();
   } else {
     const a = S.config.apps;
     main = el("main", {},
       side(summary(),
         S.unlocked && el("button", { className: "go", onclick: pickApp }, "Add an app"),
+        S.unlocked && el("button", { onclick: () => { view = "phones"; open = null; P = null; phonesAt = Date.now(); draw(true); loadPhones(); } }, "Phones"),
         S.unlocked ? el("button", { onclick: async () => { await send({ op: "lock", token }); token = null; open = null; refresh(true); } }, "Lock")
         : el("button", { className: "go", onclick: askKey }, "Unlock to change"),
         errText && el("p", { className: "err", role: "alert" }, errText)),
@@ -461,8 +628,10 @@ async function setup(main) {
     keyForm("Pair phone", async code => { token = (await send({ op: "setup_finish", code })).token; open = "settings"; await refresh(true); })));
 }
 
+let phonesAt = 0;
 async function refresh(force) {
-  try { S = await send({ op: "status", token }); down = ""; if (token && !S.unlocked) token = null; }
+  if (view === "phones" && Date.now() - phonesAt > 30000) { phonesAt = Date.now(); loadPhones(); }
+  try { S = await send({ op: "status", token }); down = ""; if (token && !S.unlocked) { token = null; view = "here"; } }
   catch (e) { down = e.message; }
   draw(force);
 }

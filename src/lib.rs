@@ -3,6 +3,7 @@
 pub mod clock;
 pub mod model;
 pub mod portable;
+pub mod remote;
 pub mod rules;
 pub mod totp;
 
