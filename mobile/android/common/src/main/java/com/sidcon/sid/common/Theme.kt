@@ -95,7 +95,7 @@ private fun bricolage(weight: Int, width: Float = 100f, opsz: Float = 14f) = Fon
 object SidType {
     private val text = bricolage(420)
     private val textStrong = bricolage(600)
-    val brand = TextStyle(fontFamily = bricolage(800, 92f, 96f), fontSize = 52.sp, letterSpacing = (-0.055).em, color = Ink)
+    val brand = TextStyle(fontFamily = bricolage(800, 92f, 96f), fontSize = 52.sp, letterSpacing = (-0.03).em, color = Ink)
     val display = TextStyle(fontFamily = bricolage(720, 88f, 48f), fontSize = 34.sp, lineHeight = 36.sp, letterSpacing = (-0.03).em, color = Ink)
     val heading = TextStyle(fontFamily = bricolage(680, 94f, 24f), fontSize = 22.sp, lineHeight = 26.sp, letterSpacing = (-0.015).em, color = Ink)
     val lead = TextStyle(fontFamily = bricolage(560, 100f, 18f), fontSize = 17.sp, lineHeight = 22.sp, color = Navy)

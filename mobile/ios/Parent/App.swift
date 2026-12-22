@@ -26,11 +26,18 @@ final class Model: ObservableObject {
     @Published var justAdded = false
     private var prompting = false
 
+    /// Test builds started with -screenshots show the locked screen instead of asking for the passcode.
+    #if DEBUG
+    static let screenshots = ProcessInfo.processInfo.arguments.contains("-screenshots")
+    #else
+    static let screenshots = false
+    #endif
+
     func phaseChanged(_ phase: ScenePhase) {
         switch phase {
         case .active:
             covered = false
-            if !unlocked { unlock() }
+            if !unlocked && !Self.screenshots { unlock() }
         case .inactive:
             covered = true
         case .background:

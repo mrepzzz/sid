@@ -3,7 +3,7 @@
 name: iPhone
 on:
   push:
-    paths: ["mobile/ios/**", ".github/workflows/ios.yml"]
+    paths: ["mobile/ios/**", ".github/workflows/ios.yml", ".github/frames.swift"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -41,10 +41,13 @@ jobs:
           sleep 20
           for a in SIDParent:com.sidcon.sid.parent SIDChild:com.sidcon.sid.child; do
             xcrun simctl install "$SIM" "dd/Build/Products/Debug-iphonesimulator/${a%%:*}.app"
-            xcrun simctl launch "$SIM" "${a##*:}"
-            # A few frames of the logo animation, then the settled screen.
-            for t in 1 2 3; do sleep 0.3; xcrun simctl io "$SIM" screenshot "${a%%:*}-start$t.png" >/dev/null 2>&1; done
-            sleep 5
+            # Record the launch, to see the logo animation frame by frame.
+            xcrun simctl io "$SIM" recordVideo --codec h264 --force "${a%%:*}.mov" & rec=$!
+            sleep 2
+            xcrun simctl launch "$SIM" "${a##*:}" -screenshots
+            sleep 4
+            kill -INT $rec; wait $rec || true
+            swift ../../.github/frames.swift "${a%%:*}.mov" "${a%%:*}-frames.png" || true
             xcrun simctl io "$SIM" screenshot "${a%%:*}.png"
             xcrun simctl terminate "$SIM" "${a##*:}" || true
           done

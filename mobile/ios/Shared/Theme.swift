@@ -83,7 +83,7 @@ struct Wordmark: View {
 
     var body: some View {
         HStack(alignment: .lastTextBaseline, spacing: 3) {
-            Text("sid").font(SidFont.brand).tracking(-2.9).foregroundColor(.ink)
+            Text("sid").font(SidFont.brand).tracking(-1.6).foregroundColor(.ink)
             Rectangle().fill(Color.dot).frame(width: 9, height: 9)
                 .rotationEffect(.degrees(landed ? 0 : 90))
                 .offset(y: landed ? 0 : -46)
