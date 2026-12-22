@@ -18,7 +18,7 @@ func brightness(_ img: CGImage) -> Double {
     let rep = NSBitmapImageRep(cgImage: img)
     var sum = 0.0
     for y in stride(from: 0, to: rep.pixelsHigh, by: 20) {
-        for x in stride(from: 0, to: rep.pixelsWide, by: 20) { sum += rep.colorAt(x: x, y: y)?.brightnessComponent ?? 0 }
+        for x in stride(from: 0, to: rep.pixelsWide, by: 20) { sum += Double(rep.colorAt(x: x, y: y)?.brightnessComponent ?? 0) }
     }
     return sum
 }

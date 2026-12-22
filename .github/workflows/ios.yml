@@ -55,7 +55,9 @@ jobs:
         if: always()
         with:
           name: sid-ios-screens
-          path: mobile/ios/*.png
+          path: |
+            mobile/ios/*.png
+            mobile/ios/*.mov
           if-no-files-found: warn
       - name: Build for iPhone (unsigned)
         run: |
