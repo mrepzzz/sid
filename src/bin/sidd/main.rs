@@ -9,6 +9,7 @@ mod core;
 mod enforce;
 mod relay;
 mod sys;
+mod watch;
 
 use crate::core::Core;
 use enforce::lock;
@@ -25,6 +26,13 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().is_some_and(|a| a == "--front") {
         return sys::front_agent();
+    }
+    #[cfg(target_os = "macos")]
+    if args.first().is_some_and(|a| a == "--guard") {
+        if !sys::is_admin_process() {
+            return report(Err("run this as an administrator".into()));
+        }
+        return sys::guard();
     }
     #[cfg(windows)]
     if args.is_empty() && sys::run_as_service(|| report(start(vec![]))) {
@@ -75,6 +83,8 @@ fn start(args: Vec<String>) -> Result<(), String> {
     let core = CORE.get_or_init(|| Arc::new(Mutex::new(core))).clone();
     let c = core.clone();
     std::thread::spawn(move || enforce::watch_time(c));
+    let c = core.clone();
+    std::thread::spawn(move || watch::run(c, dev));
     if dev {
         // Tests write seconds into DIR/shift to pretend the clock was changed.
         let file = dir.join("shift");
@@ -127,6 +137,8 @@ fn start(args: Vec<String>) -> Result<(), String> {
             };
             if gone {
                 eprintln!("sidd: uninstalling");
+                // Tell the parent's computer it was removed with the key, not stopped.
+                watch::report(&c2, &mut None, true);
                 if !dev {
                     sys::uninstall(&dir);
                 }

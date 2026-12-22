@@ -63,6 +63,8 @@ The "iPhone" workflow builds both apps and runs their tests in the Simulator. Sc
 
 SID on your Mac or PC can change the rules on your children's Android phones and iPhones from anywhere: bedtime, installs, and each app's limit (on an iPhone, the apps for a limit are still chosen on the iPhone, because Apple keeps that list there). Changes go through a relay that you run on Cloudflare's free plan. They are sealed on your computer and the phone with a key the relay never sees, so the relay can't read or change them. [relay/README.md](relay/README.md) explains how to set it up and connect a phone.
 
+A child's Mac or PC can report to your computer through the same relay: in SID's Settings there, turn on **Watch from another computer** and add its link under **Devices** on yours. You'll see when it was last on, and if SID was stopped or deleted. On a Mac, SID also runs a second service, the guard; each brings the other back if it's stopped, and SID puts back its files if they're deleted. An administrator can still stop both on purpose, so give your child a standard account; if it happens, your computer shows it.
+
 ## How it works
 
 | Part | Runs as | Job |

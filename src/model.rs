@@ -142,6 +142,19 @@ pub struct State {
     /// Children's phones this computer controls through a relay.
     #[serde(default)]
     pub phones: Vec<Phone>,
+    /// This computer's own remote link, when the parent watches it from another computer.
+    #[serde(default)]
+    pub report: Option<String>,
+    /// Signs that SID was stopped or removed, newest last.
+    #[serde(default)]
+    pub alerts: Vec<Alert>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Alert {
+    /// Milliseconds since 1970.
+    pub at: i64,
+    pub what: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -168,6 +181,8 @@ pub enum Request {
     /// The phones, each with the latest status it sent.
     Phones { token: String },
     PhoneAdd { token: String, name: String, link: String },
+    ReportOn { token: String, relay: String },
+    ReportOff { token: String },
     PhoneRemove { token: String, id: String },
     /// Send new rules to a phone. `rules` is what the phone's app understands.
     PhoneSend { token: String, id: String, rules: serde_json::Value },

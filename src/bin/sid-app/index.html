@@ -335,11 +335,37 @@ function settingsPill() {
         el("span", {}, "Time zone", el("span", { className: "note" }, c.timezone.replaceAll("_", " ")),
           S.clock_changed && el("span", { className: "note" }, `${PC}'s clock last found changed: ${new Date(S.clock_changed).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}`)),
         S.mac_timezone !== c.timezone && el("button", { onclick: () => save(x => x.timezone = S.mac_timezone) }, `Use ${S.mac_timezone.split("/").pop().replaceAll("_", " ")}`)),
+      watchEdit(),
       el("div", { className: "row split" },
         el("span", {}, "Remove SID and all its limits"),
         el("button", { onclick: askUninstall }, "Uninstall SID")),
     ];
   });
+}
+
+/* Lets the parent's own computer see this one: when it's on, and if SID was stopped. */
+let showLink = false;
+function watchEdit() {
+  const r = S.report;
+  const alerts = (S.alerts || []).slice(-3).reverse();
+  if (!r) {
+    const relay = el("input", { className: "find", placeholder: "https://sid-relay.example.workers.dev", "aria-label": "Relay address", style: "margin:0" });
+    return el("div", { style: "display:grid;gap:10px" },
+      el("strong", {}, "Watch from another computer"),
+      el("span", { className: "note" }, `Your own computer can show when this ${PC} was last on, and tell you if SID was stopped or deleted. Enter your relay's address.`),
+      el("div", { className: "row", style: "flex-wrap:nowrap" }, relay, el("button", { onclick: () => act({ op: "report_on", relay: relay.value }).then(x => x && (showLink = true, draw(true))) }, "Turn on")),
+      alerts.length && el("span", { className: "note" }, "Lately: " + alerts.map(a => `${a.what} (${when(a.at)})`).join(" ")));
+  }
+  return el("div", { style: "display:grid;gap:10px" },
+    el("strong", {}, "Watch from another computer"),
+    el("span", { className: "note" }, r.problem ? `Couldn't reach the relay: ${r.problem}` : r.sent ? `Reported ${ago(r.sent)} to ${r.relay}.` : `Reporting to ${r.relay}.`),
+    showLink && r.link && el("p", { className: "secret" }, r.link),
+    el("div", { className: "row" },
+      r.link && el("button", { onclick: () => { showLink = !showLink; draw(true); } }, showLink ? "Hide link" : "Show link"),
+      r.link && el("button", { onclick: () => navigator.clipboard.writeText(r.link).then(() => { errText = ""; }) }, "Copy link"),
+      el("button", { onclick: () => { showLink = false; act({ op: "report_off" }); } }, "Turn off")),
+    showLink && el("span", { className: "note" }, "On your own computer, open SID, choose Devices, then Add a device, and paste this link. Keep it private: it works like a key."),
+    alerts.length && el("span", { className: "note" }, "Lately: " + alerts.map(a => `${a.what} (${when(a.at)})`).join(" ")));
 }
 
 /* ---- dialogs ---- */
@@ -458,12 +484,35 @@ async function sendRules(p, change) {
   draw(true);
 }
 
+const when = ms => new Date(ms).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
+
+/* A child's computer only reports: when it was last on, and signs that SID was stopped. */
+function computerPill(p, i) {
+  const st = p.status, fresh = Date.now() - st.at < 25 * 60000;
+  const recent = st.alerts.filter(a => Date.now() - a.at < 7 * 86400000).reverse();
+  const val = p.problem ? "Can't reach" : st.removed ? "SID removed" : fresh ? `Seen ${ago(st.at)}` : `Last seen ${ago(st.at)}`;
+  const say = p.problem
+    || (st.removed && `SID was removed with the key, ${when(st.at)}.`)
+    || (recent[0] && `${recent[0].what} (${when(recent[0].at)})`)
+    || (!fresh && "It may be off or asleep, or SID was stopped.");
+  return pill(`phone:${p.id}`, ["ink", "navy", "royal"][i % 3], p.name, val, st.device, say && el("p", { className: "say" }, say), () => [
+    el("p", {}, `${st.platform === "windows" ? "This PC" : "This Mac"} checks in about every 10 minutes while it's on. If SID is stopped or deleted, it notes it here when it's back.`),
+    el("strong", {}, "This week"),
+    recent.length ? el("div", { style: "display:grid;gap:6px" }, recent.map(a => el("div", { className: "row split" }, el("span", {}, a.what), el("span", { className: "note", style: "color:#fff;opacity:.75" }, when(a.at)))))
+      : el("p", {}, "Nothing to report."),
+    el("div", { className: "row split" },
+      el("span", {}, "Stop watching this computer from here"),
+      el("button", { onclick: () => { if (confirm(`Remove ${p.name} from this ${PC}?`)) act({ op: "phone_remove", id: p.id }).then(loadPhones); } }, "Remove")),
+  ]);
+}
+
 function phonePill(p, i) {
+  if (["mac", "windows"].includes(p.status?.platform)) return computerPill(p, i);
   const st = p.status, rules = current(p);
   const waiting = sent[p.id] && !(st && st.seq >= sent[p.id].seq);
   const val = p.problem ? "Can't reach" : !st ? "Not seen yet" : waiting ? "Sending…" : `Seen ${ago(st.at)}`;
   // Longer words go under the name, so the name keeps its room.
-  const say = p.problem || (!st && "Waiting for the phone. On it, unlock SID and turn on Control from a computer.");
+  const say = p.problem || (!st && "Waiting for it to check in. On the phone, unlock SID and turn on Control from a computer.");
   return pill(`phone:${p.id}`, ["ink", "navy", "royal"][i % 3], p.name, val, st?.device, say && el("p", { className: "say" }, say), () => [
     !rules && el("p", {}, "When the phone checks in, its rules show here. It checks about once a minute while it's on and online."),
     waiting && el("p", { className: "note", style: "color:#fff;opacity:.8" }, `Sent ${ago(sent[p.id].at)}. The phone takes it the next time it checks in.`),
@@ -547,12 +596,12 @@ function iosEdit(p, c) {
 
 function addPhone() {
   const err = el("p", { className: "err", role: "alert" });
-  const name = el("input", { className: "find", placeholder: "Name, such as Ana's phone", "aria-label": "Name", maxLength: 40 });
+  const name = el("input", { className: "find", placeholder: "Name, such as Ana's phone or Ana's Mac", "aria-label": "Name", maxLength: 40 });
   const link = el("textarea", { className: "find", rows: 3, placeholder: "https://…#…", "aria-label": "Remote link", style: "border-radius:22px;resize:none;font:13px ui-monospace,monospace" });
-  const go = el("button", { className: "go", type: "submit" }, "Add phone");
+  const go = el("button", { className: "go", type: "submit" }, "Add device");
   dialog(d => [
-    el("h2", {}, "Add a phone"),
-    el("p", {}, "On your child's phone, unlock SID, turn on Control from a computer, and copy the link. Paste it here."),
+    el("h2", {}, "Add a device"),
+    el("p", {}, "On your child's phone, unlock SID, turn on Control from a computer, and copy the link. On a child's Mac or PC, it's under Settings, Watch from another computer. Paste the link here."),
     el("form", { onsubmit: async e => {
       e.preventDefault(); go.disabled = true; err.textContent = "";
       try { await send({ op: "phone_add", token, name: name.value, link: link.value }); d.close(); await loadPhones(); }
@@ -564,14 +613,14 @@ function addPhone() {
 
 function phonesMain() {
   return el("main", {},
-    side(P === null ? "Checking your children's phones…" : P.length ? "Change a phone's rules here. It takes them the next time it checks in, usually within a minute." : "Control your children's phones from here, wherever they are.",
-      el("button", { className: "go", onclick: addPhone }, "Add a phone"),
+    side(P === null ? "Checking your children's devices…" : P.length ? "Change a phone's rules here. It takes them the next time it checks in, usually within a minute." : "Control your children's phones and watch their computers from here, wherever they are.",
+      el("button", { className: "go", onclick: addPhone }, "Add a device"),
       el("button", { onclick: () => { view = "here"; open = null; draw(true); } }, `Back to this ${PC}`),
       pErr && el("p", { className: "err", role: "alert" }, pErr)),
     el("div", {},
       P === null ? null : P.length ? P.map(phonePill)
-        : el("section", { className: "card white" }, el("h2", {}, "No phones yet"),
-          el("p", {}, "SID on Android and iPhone can be controlled from this computer through a relay you set up once. The README explains how."))));
+        : el("section", { className: "card white" }, el("h2", {}, "No devices yet"),
+          el("p", {}, "SID on Android and iPhone can be controlled from this computer, and SID on a child's Mac or PC can report to it, through a relay you set up once. The README explains how."))));
 }
 
 /* ---- screens ---- */
@@ -602,7 +651,7 @@ function draw(force) {
     main = el("main", {},
       side(summary(),
         S.unlocked && el("button", { className: "go", onclick: pickApp }, "Add an app"),
-        S.unlocked && el("button", { onclick: () => { view = "phones"; open = null; P = null; phonesAt = Date.now(); draw(true); loadPhones(); } }, "Phones"),
+        S.unlocked && el("button", { onclick: () => { view = "phones"; open = null; P = null; phonesAt = Date.now(); draw(true); loadPhones(); } }, "Devices"),
         S.unlocked ? el("button", { onclick: async () => { await send({ op: "lock", token }); token = null; open = null; refresh(true); } }, "Lock")
         : el("button", { className: "go", onclick: askKey }, "Unlock to change"),
         errText && el("p", { className: "err", role: "alert" }, errText)),

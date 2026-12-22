@@ -3,7 +3,7 @@ use crate::sys;
 use chrono::{DateTime, NaiveDateTime};
 use serde_json::{json, Value};
 use sid::clock::Clock;
-use sid::model::{Config, Phone, Request, State};
+use sid::model::{Alert, Config, Phone, Request, State};
 use sid::remote::Link;
 use sid::rules::{self, Downtime};
 use sid::totp;
@@ -19,6 +19,9 @@ pub struct Core {
     pub state: State,
     pub dirty: bool,
     pub uninstall: bool,
+    /// When this computer's status last reached the relay, and what went wrong if it didn't.
+    pub report_sent: Option<i64>,
+    pub report_problem: Option<String>,
     clock: Clock,
     clock_wrong: bool,
     pending: Option<Vec<u8>>,
@@ -44,6 +47,8 @@ impl Core {
             state,
             dirty: false,
             uninstall: false,
+            report_sent: None,
+            report_problem: None,
             clock_wrong: false,
             pending: None,
             sessions: HashMap::new(),
@@ -68,6 +73,18 @@ impl Core {
         write().map_err(|e| format!("Couldn't save: {e}"))?;
         self.dirty = false;
         Ok(())
+    }
+
+    /// Notes a sign that SID was stopped or removed. The same note twice in ten minutes is kept once.
+    pub fn alert(&mut self, at: i64, what: &str) {
+        if self.state.alerts.last().is_some_and(|a| a.what == what && (at - a.at).abs() < 10 * 60_000) {
+            return;
+        }
+        eprintln!("sidd: {what}");
+        self.state.alerts.push(Alert { at, what: what.into() });
+        let extra = self.state.alerts.len().saturating_sub(20);
+        self.state.alerts.drain(..extra);
+        self.dirty = true;
     }
 
     pub fn now(&self) -> NaiveDateTime {
@@ -225,6 +242,14 @@ impl Core {
                     "skipped": self.state.skip_shutdown,
                     "users": if unlocked { json!(users) } else { json!([]) },
                     "mac_timezone": sys::timezone(),
+                    "report": self.state.report.as_deref().and_then(|l| Link::parse(l).ok()).map(|l| json!({
+                        "relay": l.relay,
+                        // The link works like a key, so only the parent sees it.
+                        "link": if unlocked { json!(l.text()) } else { Value::Null },
+                        "sent": self.report_sent,
+                        "problem": self.report_problem,
+                    })),
+                    "alerts": if unlocked { json!(self.state.alerts) } else { json!([]) },
                 }))
             }
             Request::SetupBegin => {
@@ -300,6 +325,21 @@ impl Core {
                 self.need(uid, &token)?;
                 // The caller asks the relay for each phone's status, outside the lock.
                 Ok(json!(self.state.phones))
+            }
+            Request::ReportOn { token, relay } => {
+                self.need(uid, &token)?;
+                let link = Link::new(&relay)?;
+                self.state.report = Some(link.text());
+                (self.report_sent, self.report_problem) = (None, None);
+                self.save()?;
+                Ok(json!({ "link": link.text() }))
+            }
+            Request::ReportOff { token } => {
+                self.need(uid, &token)?;
+                self.state.report = None;
+                (self.report_sent, self.report_problem) = (None, None);
+                self.save()?;
+                Ok(json!({}))
             }
             Request::PhoneAdd { token, name, link } => {
                 self.need(uid, &token)?;
@@ -443,6 +483,27 @@ mod tests {
         c.handle(uid.clone(), Request::PhoneRemove { token: t.clone(), id: id.clone() }).unwrap();
         assert!(c.handle(uid.clone(), Request::PhoneSend { token: t, id, rules: json!({}) }).is_err());
         assert!(Core::load(c.dir.clone()).unwrap().state.phones.is_empty());
+    }
+
+    #[test]
+    fn report_link_is_made_here_and_shown_only_unlocked() {
+        let (mut c, k, uid) = core("report");
+        assert_eq!(c.handle(uid.clone(), Request::ReportOn { token: "x".into(), relay: "https://r.example".into() }).unwrap_err(), "LOCKED");
+        let t = c.handle(uid.clone(), Request::Unlock { code: key(&k) }).unwrap()["token"].as_str().unwrap().to_string();
+        assert!(c.handle(uid.clone(), Request::ReportOn { token: t.clone(), relay: "http://r.example".into() }).is_err());
+        let link = c.handle(uid.clone(), Request::ReportOn { token: t.clone(), relay: "https://r.example/".into() }).unwrap()["link"].as_str().unwrap().to_string();
+        assert!(link.starts_with("https://r.example#"));
+        c.alert(1000, "SID's service was stopped. SID started it again.");
+        c.alert(2000, "SID's service was stopped. SID started it again.");
+        assert_eq!(c.state.alerts.len(), 1, "the same note twice is kept once");
+        let locked = c.handle(uid.clone(), Request::Status { token: None }).unwrap();
+        assert_eq!(locked["report"]["link"], Value::Null);
+        assert_eq!(locked["alerts"], json!([]));
+        let open = c.handle(uid.clone(), Request::Status { token: Some(t.clone()) }).unwrap();
+        assert_eq!(open["report"]["link"], link);
+        assert_eq!(open["alerts"][0]["at"], 1000);
+        c.handle(uid.clone(), Request::ReportOff { token: t }).unwrap();
+        assert!(Core::load(c.dir.clone()).unwrap().state.report.is_none());
     }
 
     #[test]

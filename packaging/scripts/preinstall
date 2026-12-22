@@ -2,6 +2,9 @@
 # Stops and unlocks an older SID so it can be replaced. Rules and the key stay.
 set -uo pipefail
 label=com.sidcon.sid.daemon
+# The guard goes first, or it would start the old service again. The new
+# service puts a fresh guard in place when it starts.
+launchctl bootout system/com.sidcon.sid.guard 2>/dev/null || true
 if launchctl print system/$label >/dev/null 2>&1; then
   launchctl bootout system/$label || true
   for _ in $(seq 20); do launchctl print system/$label >/dev/null 2>&1 || break; sleep 0.5; done

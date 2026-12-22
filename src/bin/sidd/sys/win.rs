@@ -453,6 +453,21 @@ pub fn front_pid(uid: &Uid) -> Result<Option<u32>, String> {
 
 /// `sidd --front`: reports the app in front every second, and asks an app's
 /// windows to close when the service says so.
+pub fn computer_name() -> String {
+    std::env::var("COMPUTERNAME").unwrap_or_else(|_| "PC".into())
+}
+
+/// Windows brings the service back by itself; there's no copy to keep yet.
+pub fn keep_copy(_dir: &Path) {}
+
+pub fn repair(_dir: &Path, _me: &str) -> Vec<String> {
+    vec![]
+}
+
+pub fn take_guard_events(_dir: &Path) -> Vec<(i64, String)> {
+    vec![]
+}
+
 pub fn front_agent() {
     std::thread::spawn(|| {
         for line in std::io::stdin().lock().lines() {

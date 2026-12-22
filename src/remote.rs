@@ -41,6 +41,17 @@ impl Link {
         Ok(Link { relay: relay.into(), key })
     }
 
+    /// A new link with a random key, for the relay at this address.
+    pub fn new(relay: &str) -> Result<Link, String> {
+        let mut key = vec![0u8; 32];
+        getrandom::getrandom(&mut key).map_err(|e| e.to_string())?;
+        let relay = relay.trim().trim_end_matches('/');
+        if relay.is_empty() {
+            return Err("Enter the relay's address.".into());
+        }
+        Link::parse(&format!("{relay}#{}", BASE32_NOPAD.encode(&key)))
+    }
+
     pub fn text(&self) -> String {
         format!("{}#{}", self.relay, BASE32_NOPAD.encode(&self.key))
     }

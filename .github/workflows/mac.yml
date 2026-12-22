@@ -1,0 +1,23 @@
+# Installs SID on a real Mac, then tries to stop and delete it as an
+# administrator could, and checks it comes back and reports each try.
+name: Mac
+on:
+  push:
+    paths: ["src/**", "Cargo.*", "build.rs", "build.sh", "package.sh", "packaging/**", ".github/mac_check.py", ".github/workflows/mac.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  self-repair:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - run: cargo test --all-targets
+      - run: ./package.sh
+      - name: Install and try to remove it
+        timeout-minutes: 12
+        run: python3 .github/mac_check.py build/SID.pkg
+      - name: Show SID's log
+        if: always()
+        run: sudo cat /var/log/sid.log || true

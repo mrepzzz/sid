@@ -361,7 +361,11 @@ pub fn listen(dev: Option<&Path>, handle: impl Fn(Uid, &str) -> String + Send + 
 }
 
 pub fn uninstall(dir: &Path) {
-    for p in [sid::DAEMON_PLIST, sid::DAEMON_EXE, sid::APP_PATH] {
+    // Stop the guard first, or it would put everything back.
+    let keep = dir.join("keep");
+    let _ = std::fs::write(keep.join("off"), b"");
+    launchctl(&["bootout", &format!("system/{}", sid::GUARD_LABEL)]);
+    for p in [sid::GUARD_PLIST, sid::GUARD_EXE, sid::DAEMON_PLIST, sid::DAEMON_EXE, sid::APP_PATH] {
         let _ = Command::new("/usr/bin/chflags").args(["-R", "noschg", p]).status();
         let _ = Command::new("/bin/rm").args(["-rf", p]).status();
     }
@@ -374,6 +378,162 @@ pub fn uninstall(dir: &Path) {
 
 /// Windows only.
 pub fn front_agent() {}
+
+pub fn computer_name() -> String {
+    Command::new("/usr/sbin/scutil")
+        .args(["--get", "ComputerName"])
+        .output()
+        .ok()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| "Mac".into())
+}
+
+/* ---- Self-repair ----
+ * SID keeps a copy of its files in its own folder, which only root can open,
+ * and runs a second service, the guard. Each puts back the other's files and
+ * starts the other again if it's stopped. An administrator can still stop
+ * both on purpose; what they did is noted and reported to the parent. */
+
+fn launchctl(args: &[&str]) -> bool {
+    Command::new("/bin/launchctl").args(args).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
+}
+
+fn run(program: &str, args: &[&str]) {
+    let _ = Command::new(program).args(args).stdout(Stdio::null()).stderr(Stdio::null()).status();
+}
+
+/// Copies `from` to `to`, owned by root and locked against deleting.
+fn put(from: &Path, to: &str) -> bool {
+    run("/usr/bin/chflags", &["-R", "noschg", to]);
+    run("/bin/rm", &["-rf", to]);
+    let ok = Command::new("/usr/bin/ditto").arg(from).arg(to).status().is_ok_and(|s| s.success());
+    run("/usr/sbin/chown", &["-R", "root:wheel", to]);
+    run("/usr/bin/chflags", &["-R", "schg", to]);
+    ok
+}
+
+fn guard_plist() -> String {
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>{}</string>
+  <key>ProgramArguments</key>
+  <array><string>{}</string><string>--guard</string></array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+  <key>ThrottleInterval</key><integer>5</integer>
+</dict>
+</plist>
+"#,
+        sid::GUARD_LABEL,
+        sid::GUARD_EXE
+    )
+}
+
+/// What to keep a copy of: where it lives, the copy's name, and what to say if it goes missing.
+const KEPT: [(&str, &str, &str); 5] = [
+    (sid::DAEMON_EXE, "daemon", "SID's service was deleted"),
+    (sid::DAEMON_PLIST, "daemon.plist", "SID's service was deleted"),
+    (sid::APP_PATH, "SID.app", "The SID app was deleted"),
+    (sid::GUARD_EXE, "daemon", "SID's guard was deleted"),
+    (sid::GUARD_PLIST, "guard.plist", "SID's guard was deleted"),
+];
+
+/// At each start of the service: copy the installed files, then put a fresh guard in place.
+pub fn keep_copy(dir: &Path) {
+    let keep = dir.join("keep");
+    if prepare_dir(&keep).is_err() {
+        return;
+    }
+    let _ = std::fs::remove_file(keep.join("off"));
+    for (live, name, _) in &KEPT[..3] {
+        if Path::new(live).exists() {
+            let to = keep.join(name);
+            put(Path::new(live), &to.to_string_lossy());
+        }
+    }
+    let plist = keep.join("guard.plist");
+    run("/usr/bin/chflags", &["noschg", &plist.to_string_lossy()]);
+    if write_private(&plist, guard_plist().as_bytes()).is_err() || !keep.join("daemon").exists() {
+        return;
+    }
+    let _ = std::fs::set_permissions(&plist, PermissionsExt::from_mode(0o644));
+    launchctl(&["bootout", &format!("system/{}", sid::GUARD_LABEL)]);
+    put(&keep.join("daemon"), sid::GUARD_EXE);
+    put(&plist, sid::GUARD_PLIST);
+    launchctl(&["enable", &format!("system/{}", sid::GUARD_LABEL)]);
+    launchctl(&["bootstrap", "system", sid::GUARD_PLIST]);
+}
+
+fn disabled(label: &str) -> bool {
+    let out = Command::new("/bin/launchctl").args(["print-disabled", "system"]).output();
+    let text = out.map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
+    text.lines().any(|l| l.contains(&format!("\"{label}\"")) && (l.contains("=> disabled") || l.contains("=> true")))
+}
+
+/// Puts back missing files and starts the other service if it's stopped.
+/// `me` is the service asking. Returns what it found.
+pub fn repair(dir: &Path, me: &str) -> Vec<String> {
+    let keep = dir.join("keep");
+    if !keep.join("daemon").exists() || keep.join("off").exists() {
+        return vec![];
+    }
+    let mut found = vec![];
+    for (live, name, what) in KEPT {
+        let copy = keep.join(name);
+        if !Path::new(live).exists() && copy.exists() && put(&copy, live) {
+            found.push(format!("{what}. SID put it back."));
+        }
+    }
+    for (label, plist, who) in [(sid::DAEMON_LABEL, sid::DAEMON_PLIST, "SID's service"), (sid::GUARD_LABEL, sid::GUARD_PLIST, "SID's guard")] {
+        if disabled(label) {
+            launchctl(&["enable", &format!("system/{label}")]);
+            found.push(format!("{who} was turned off. SID turned it back on."));
+        }
+        if label != me && !launchctl(&["print", &format!("system/{label}")]) {
+            launchctl(&["bootstrap", "system", plist]);
+            found.push(format!("{who} was stopped. SID started it again."));
+        }
+    }
+    found.dedup();
+    found
+}
+
+/// The guard: checks on the service every few seconds, and leaves notes for it.
+pub fn guard() {
+    let dir = PathBuf::from(sid::STATE_DIR);
+    loop {
+        if !dir.join("keep").join("daemon").exists() || dir.join("keep").join("off").exists() {
+            // SID was removed with the key. Exiting cleanly keeps the guard stopped.
+            std::process::exit(0);
+        }
+        let found = repair(&dir, sid::GUARD_LABEL);
+        if !found.is_empty() {
+            use std::os::unix::fs::OpenOptionsExt;
+            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).mode(0o600).open(dir.join("guard-events")) {
+                let at = (super::wall() * 1000.0) as i64;
+                for what in found {
+                    let _ = writeln!(f, "{at}\t{what}");
+                }
+            }
+        }
+        std::thread::sleep(Duration::from_secs(5));
+    }
+}
+
+/// The guard's notes since last time.
+pub fn take_guard_events(dir: &Path) -> Vec<(i64, String)> {
+    let file = dir.join("guard-events");
+    let Ok(text) = std::fs::read_to_string(&file) else { return vec![] };
+    let _ = std::fs::remove_file(&file);
+    text.lines()
+        .filter_map(|l| l.split_once('\t'))
+        .filter_map(|(at, what)| Some((at.parse().ok()?, what.to_string())))
+        .collect()
+}
 
 #[cfg(test)]
 mod tests {
