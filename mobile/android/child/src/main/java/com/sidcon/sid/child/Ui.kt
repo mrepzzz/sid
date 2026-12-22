@@ -27,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -48,6 +49,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.zxing.BarcodeFormat
@@ -63,7 +65,13 @@ import com.sidcon.sid.common.PairingCode
 import com.sidcon.sid.common.Paper
 import com.sidcon.sid.common.Royal
 import com.sidcon.sid.common.Sid
-import com.sidcon.sid.common.Wordmark
+import com.sidcon.sid.common.Card
+import com.sidcon.sid.common.Logo
+import com.sidcon.sid.common.Pill
+import com.sidcon.sid.common.PillRow
+import com.sidcon.sid.common.PillStack
+import com.sidcon.sid.common.SidTheme
+import com.sidcon.sid.common.SidType
 
 class ChildActions(
     val key: (String) -> String?,
@@ -75,20 +83,18 @@ class ChildActions(
     val touch: () -> Boolean,
 )
 
-private val title = TextStyle(fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Ink, letterSpacing = (-0.5).sp)
-private val body = TextStyle(fontSize = 16.sp, color = Muted, lineHeight = 23.sp)
-private val pillShape = RoundedCornerShape(32.dp)
+private val title = SidType.display
+private val body = SidType.body
 
 @Composable
 fun SidChild(v: View, version: String, a: ChildActions) {
-    MaterialTheme(colorScheme = lightColorScheme(primary = Royal, onPrimary = Color.White, background = Paper, surface = Color.White)) {
+    SidTheme {
         Box(Modifier.fillMaxSize().background(Paper).systemBarsPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
             Column(
                 Modifier.widthIn(max = 560.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp),
             ) {
-                Wordmark()
-                Text("Parental Control for Android", style = body.copy(fontWeight = FontWeight.SemiBold, color = Navy))
-                Spacer(Modifier.height(24.dp))
+                Logo("Parental Control for Android")
+                Spacer(Modifier.height(28.dp))
                 when {
                     !v.owner -> Setup()
                     !v.paired -> Pair(v.pairing!!, a)
@@ -96,7 +102,7 @@ fun SidChild(v: View, version: String, a: ChildActions) {
                     else -> Child(v, a)
                 }
                 Spacer(Modifier.height(48.dp))
-                Text("Version $version\nDeveloped by 2GS Development", style = body.copy(fontSize = 13.sp, lineHeight = 18.sp))
+                Text("Version $version\nDeveloped by 2GS Development", style = SidType.small)
             }
         }
     }
@@ -118,7 +124,7 @@ private fun Setup() {
         "Install SID, connect the phone to a computer and run:",
     ).forEachIndexed { i, s ->
         Row(Modifier.padding(bottom = 10.dp)) {
-            Text("${i + 1}.", style = body.copy(color = Ink, fontWeight = FontWeight.SemiBold), modifier = Modifier.width(26.dp))
+            Text("${i + 1}", style = SidType.strong.copy(color = Royal), modifier = Modifier.width(26.dp))
             Text(s, style = body.copy(color = Ink))
         }
     }
@@ -143,13 +149,13 @@ private fun Pair(secret: ByteArray, a: ChildActions) {
     Text("In SID Parent on your own phone, choose Add a computer and scan this code. Only you should see it.", style = body)
     Spacer(Modifier.height(16.dp))
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Image(qr.asImageBitmap(), contentDescription = "Pairing QR code", modifier = Modifier.size(240.dp).background(Color.White, RoundedCornerShape(20.dp)).padding(12.dp))
+        Image(qr.asImageBitmap(), contentDescription = "Pairing QR code", modifier = Modifier.size(248.dp).background(Color.White, RoundedCornerShape(28.dp)).padding(16.dp))
     }
     Spacer(Modifier.height(8.dp))
     SelectionContainer {
         Text(
             Base32.encode(secret).chunked(4).joinToString(" "),
-            style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 13.sp, color = Muted),
+            style = SidType.code.copy(textAlign = TextAlign.Center),
             modifier = Modifier.fillMaxWidth(),
         )
     }
@@ -165,11 +171,14 @@ private fun Child(v: View, a: ChildActions) {
     var asking by remember { mutableStateOf(false) }
     val closedByRules = v.config.rules.keys.filter { it in v.closed }
     if (closedByRules.isNotEmpty() || Rules.inBedtime(v.config.bedtime, nowMinute())) {
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Sid(Modifier.size(120.dp)) }
-        Spacer(Modifier.height(10.dp))
-        Text("Some apps are closed for now", style = title)
-        Text("You need your parent's approval to use them.", style = body)
-        Spacer(Modifier.height(20.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Some apps are closed for now", style = title)
+                Spacer(Modifier.height(6.dp))
+                Text("You need your parent's approval to use them.", style = body)
+            }
+        }
+        Spacer(Modifier.height(24.dp))
     }
     Pills(v)
     if (!v.usage) {
@@ -183,36 +192,31 @@ private fun Child(v: View, a: ChildActions) {
     }
 }
 
+private data class Item(val color: Color, val name: String, val status: String, val onClick: (() -> Unit)? = null)
+
 @Composable
-private fun Pills(v: View) {
-    val b = v.config.bedtime
-    Pill(Navy, "Bedtime", if (b.on) "${Rules.clock(b.from)} to ${Rules.clock(b.until)}" else "Off")
-    val named = v.apps.associateBy { it.pkg }
-    v.config.rules.entries.sortedBy { named[it.key]?.name?.lowercase() ?: it.key }.forEach { (pkg, r) ->
-        val name = named[pkg]?.name ?: pkg
-        when (r.mode) {
-            Mode.BLOCK -> Pill(Ink, name, "Blocked")
-            Mode.LIMIT -> {
-                val left = Rules.leftMs(r, v.used[pkg] ?: 0) / 60_000
-                Pill(Royal, name, if (!v.usage) "Waiting for your parent" else if (left <= 0) "Time's up" else "${Rules.duration(left)} left")
-            }
-            Mode.ALLOW -> Unit
-        }
+private fun Pills(v: View, items: List<Item> = rules(v)) {
+    PillStack(items) { it, tucked ->
+        Pill(it.color, tucked, onClick = it.onClick) { PillRow(it.name, it.status) }
     }
 }
 
-@Composable
-private fun Pill(color: Color, name: String, status: String, onClick: (() -> Unit)? = null) {
-    Surface(
-        shape = pillShape,
-        color = color,
-        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).let { if (onClick != null) it.clickable(onClick = onClick) else it },
-    ) {
-        Row(Modifier.padding(horizontal = 24.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(name, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            Text(status, color = Color.White.copy(alpha = 0.85f), fontSize = 14.sp)
+private fun rules(v: View): List<Item> {
+    val b = v.config.bedtime
+    val named = v.apps.associateBy { it.pkg }
+    val apps = v.config.rules.entries.sortedBy { named[it.key]?.name?.lowercase() ?: it.key }.mapNotNull { (pkg, r) ->
+        val name = named[pkg]?.name ?: pkg
+        when (r.mode) {
+            Mode.BLOCK -> Item(Ink, name, "Blocked")
+            Mode.LIMIT -> {
+                val left = Rules.leftMs(r, v.used[pkg] ?: 0) / 60_000
+                Item(Royal, name, if (!v.usage) "Waiting for your parent" else if (left <= 0) "Time's up" else "${Rules.duration(left)} left")
+            }
+            Mode.ALLOW -> null
         }
     }
+    // Blocked apps first, then limits, with bedtime on top like the computer's stack.
+    return apps.sortedBy { it.color != Ink } + Item(Navy, "Bedtime", if (b.on) "${Rules.clock(b.from)} to ${Rules.clock(b.until)}" else "Off")
 }
 
 @Composable
@@ -225,47 +229,50 @@ private fun Parent(v: View, a: ChildActions) {
     Text("Locks again after 5 minutes, or when you leave SID.", style = body)
     Spacer(Modifier.height(16.dp))
     if (!v.usage) {
-        Surface(shape = RoundedCornerShape(20.dp), color = Color.White, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(18.dp)) {
-                Text("Let SID count screen time", style = body.copy(color = Ink, fontWeight = FontWeight.SemiBold))
-                Text("Turn on usage access for SID. Until then, apps with a time limit stay closed.", style = body)
-                Spacer(Modifier.height(10.dp))
-                LimeButton("Open usage access", a.openUsage)
-            }
+        Card {
+            Text("Let SID count screen time", style = SidType.strong)
+            Text("Turn on usage access for SID. Until then, apps with a time limit stay closed.", style = body)
+            Spacer(Modifier.height(12.dp))
+            LimeButton("Open usage access", a.openUsage)
         }
         Spacer(Modifier.height(16.dp))
     }
     val b = c.bedtime
-    Pill(Navy, "Bedtime", if (b.on) "${Rules.clock(b.from)} to ${Rules.clock(b.until)}" else "Off") { if (a.touch()) bedtime = true }
-    Surface(shape = pillShape, color = Ink, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-        Column(Modifier.padding(horizontal = 24.dp, vertical = 16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Installing apps", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                Switch(
-                    checked = !c.blockInstalls,
-                    onCheckedChange = { a.save(c.copy(blockInstalls = !it)) },
-                    colors = SwitchDefaults.colors(checkedTrackColor = Lime, checkedThumbColor = Ink),
-                )
-            }
-            val open = System.currentTimeMillis() < c.installsUntil
-            Text(
-                when {
-                    open -> "Open for a few minutes, so you can install or update an app."
-                    c.blockInstalls -> "Your child can't add apps."
-                    else -> "Your child can add apps from Google Play."
-                },
-                color = Color.White.copy(alpha = 0.8f), fontSize = 14.sp,
-            )
-            if (!open) {
-                TextButton(onClick = { a.save(c.copy(installsUntil = System.currentTimeMillis() + 10 * 60_000L)) }) {
-                    Text("Allow any install for 10 minutes", color = Lime)
+    val open = System.currentTimeMillis() < c.installsUntil
+    PillStack(listOf(0, 1)) { which, tucked ->
+        if (which == 0) {
+            Pill(Ink, tucked) {
+                PillRow("Installing apps", "") {
+                    Switch(
+                        checked = !c.blockInstalls,
+                        onCheckedChange = { a.save(c.copy(blockInstalls = !it)) },
+                        colors = SwitchDefaults.colors(checkedTrackColor = Lime, checkedThumbColor = Ink, uncheckedTrackColor = Color.White.copy(alpha = 0.15f)),
+                    )
                 }
+                Text(
+                    when {
+                        open -> "Open for a few minutes, so you can install or update an app."
+                        c.blockInstalls -> "Your child can't add apps."
+                        else -> "Your child can add apps from Google Play."
+                    },
+                    style = SidType.pillStatus,
+                )
+                if (!open) {
+                    TextButton(onClick = { a.save(c.copy(installsUntil = System.currentTimeMillis() + 10 * 60_000L)) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                        Text("Allow any install for 10 minutes", color = Lime)
+                    }
+                }
+            }
+        } else {
+            Pill(Navy, tucked, onClick = { if (a.touch()) bedtime = true }, onClickLabel = "Change bedtime") {
+                PillRow("Bedtime", if (b.on) "${Rules.clock(b.from)} to ${Rules.clock(b.until)}" else "Off")
             }
         }
     }
-    Spacer(Modifier.height(16.dp))
-    Text("Apps", style = body.copy(color = Ink, fontWeight = FontWeight.SemiBold))
-    Spacer(Modifier.height(6.dp))
+    Spacer(Modifier.height(28.dp))
+    Text("Apps", style = SidType.heading)
+    Spacer(Modifier.height(8.dp))
+    Card(Modifier.padding(0.dp)) {
     v.apps.forEach { app ->
         val r = c.rules[app.pkg]
         val status = when (r?.mode) {
@@ -277,9 +284,10 @@ private fun Parent(v: View, a: ChildActions) {
             Modifier.fillMaxWidth().clickable { if (a.touch()) editing = app }.padding(vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(app.name, style = body.copy(color = Ink), modifier = Modifier.weight(1f))
-            Text(status, style = body.copy(fontSize = 14.sp, color = if (r == null || r.mode == Mode.ALLOW) Muted else Royal))
+            Text(app.name, style = SidType.strong.copy(fontFamily = SidType.body.fontFamily), modifier = Modifier.weight(1f))
+            Text(status, style = SidType.small.copy(color = if (r == null || r.mode == Mode.ALLOW) Muted else Royal))
         }
+    }
     }
     Spacer(Modifier.height(20.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -300,6 +308,7 @@ private fun Parent(v: View, a: ChildActions) {
         val current = c.rules[app.pkg]?.takeIf { it.mode != Mode.ALLOW }
         AlertDialog(
             onDismissRequest = { editing = null },
+            containerColor = Paper,
             title = { Text(app.name) },
             text = {
                 Column {
@@ -329,6 +338,7 @@ private fun Parent(v: View, a: ChildActions) {
         var until by remember { mutableStateOf(b.until) }
         AlertDialog(
             onDismissRequest = { bedtime = false },
+            containerColor = Paper,
             title = { Text("Bedtime") },
             text = {
                 Column {
@@ -363,7 +373,7 @@ private fun Stepper(label: String, minutes: Int, set: (Int) -> Unit) {
     Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, modifier = Modifier.weight(1f))
         TextButton(onClick = { set((minutes + 24 * 60 - 30) % (24 * 60)) }) { Text("−", fontSize = 20.sp) }
-        Text(Rules.clock(minutes), modifier = Modifier.width(84.dp), fontWeight = FontWeight.SemiBold)
+        Text(Rules.clock(minutes), modifier = Modifier.width(92.dp), style = SidType.strong.copy(fontFeatureSettings = "tnum", textAlign = TextAlign.Center))
         TextButton(onClick = { set((minutes + 30) % (24 * 60)) }) { Text("+", fontSize = 20.sp) }
     }
 }
@@ -375,6 +385,13 @@ private fun KeyField(value: String, set: (String) -> Unit, label: String) {
         onValueChange = { set(it.filter(Char::isDigit).take(6)) },
         label = { Text(label) },
         singleLine = true,
+        shape = RoundedCornerShape(18.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = Color.White,
+            unfocusedContainerColor = Color.White,
+            focusedBorderColor = Royal,
+            unfocusedBorderColor = Color.Transparent,
+        ),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
         modifier = Modifier.fillMaxWidth(),
     )
@@ -386,6 +403,7 @@ private fun KeyDialog(message: String, action: String, onDone: () -> Unit, check
     var problem by remember { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = onDone,
+        containerColor = Paper,
         text = {
             Column {
                 Text(message)

@@ -11,8 +11,8 @@ android {
         applicationId = "com.sidcon.sid.parent"
         minSdk = 29
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
     }
     // SID's own key, from GitHub's secrets. Without it a release build gets the debug key.
     val keystore = System.getenv("SID_KEYSTORE")?.let(::file)?.takeIf { it.exists() }

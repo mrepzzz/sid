@@ -11,9 +11,7 @@ struct ChildRoot: View {
             Color.paper.ignoresSafeArea()
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    Wordmark()
-                    Text("Parental Control for iPhone").font(.system(size: 16, weight: .semibold)).foregroundColor(.navy)
-                        .padding(.bottom, 24)
+                    Logo(subtitle: "Parental Control for iPhone").padding(.bottom, 28)
                     if !model.authorized {
                         SetupView()
                     } else if !model.paired {
@@ -24,7 +22,7 @@ struct ChildRoot: View {
                         KidView()
                     }
                     Text("Version \(version)\nDeveloped by 2GS Development")
-                        .font(.system(size: 13)).foregroundColor(.muted).padding(.top, 48)
+                        .style(SidFont.small).padding(.top, 48)
                 }
                 .padding(.horizontal, 20).padding(.vertical, 24)
                 .frame(maxWidth: 560, alignment: .leading)
@@ -36,13 +34,13 @@ struct ChildRoot: View {
 
 private struct Heading: View {
     let text: String
-    var body: some View { Text(text).font(.system(size: 28, weight: .bold)).foregroundColor(.ink) }
+    var body: some View { Text(text).style(SidFont.display, .ink, tracking: -1) }
 }
 
 private struct Para: View {
     let text: String
     var color: Color = .muted
-    var body: some View { Text(text).font(.system(size: 16)).foregroundColor(color).fixedSize(horizontal: false, vertical: true) }
+    var body: some View { Text(text).style(SidFont.body, color) }
 }
 
 struct SetupView: View {
@@ -67,11 +65,11 @@ struct PairView: View {
             Heading(text: "Pair your phone")
             Para(text: "In SID Parent on your own phone, choose Add a computer and scan this code. Only you should see it.")
             if let secret = model.pairing, let image = qr(PairingLink.make(secret, device: "iPhone")) {
-                Image(uiImage: image).interpolation(.none).resizable().frame(width: 230, height: 230)
-                    .padding(12).background(RoundedRectangle(cornerRadius: 20).fill(Color.white))
+                Image(uiImage: image).interpolation(.none).resizable().frame(width: 232, height: 232)
+                    .padding(16).background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(Color.white))
                     .frame(maxWidth: .infinity)
                     .accessibilityLabel("Pairing QR code")
-                Text(Base32.encode(secret).chunked(4)).font(.system(size: 13, design: .monospaced)).foregroundColor(.muted).textSelection(.enabled)
+                Text(Base32.encode(secret).chunked(4)).style(SidFont.code).multilineTextAlignment(.center).frame(maxWidth: .infinity).textSelection(.enabled)
             }
             KeyField(code: $code, label: "Key from SID Parent")
             LimeButton(title: "Pair") { problem = model.pair(code); code = "" }
@@ -87,7 +85,6 @@ struct KidView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if Shared.bedtimeNow {
-                Sid().frame(width: 120, height: 120).frame(maxWidth: .infinity)
                 Heading(text: "It's bedtime")
                 Para(text: "Apps open again at \(Rules.clock(model.config.bedtime.until)). You need your parent's approval to use them now.")
                     .padding(.bottom, 16)
@@ -101,47 +98,41 @@ struct KidView: View {
     }
 }
 
-/// The rules as pills, the same for the child and the parent.
-private struct Rules_: View {
-    let config: ChildConfig
-    var onBedtime: (() -> Void)?
-
-    var body: some View {
-        VStack(spacing: 8) {
-            let b = config.bedtime
-            Pill(color: .navy, name: "Bedtime", status: b.on ? "\(Rules.clock(b.from)) to \(Rules.clock(b.until))" : "Off", onTap: onBedtime)
-            if Rules.count(config.blocked) > 0 {
-                Pill(color: .ink, name: "Blocked", status: "\(Rules.count(config.blocked)) apps and sites")
-            }
-            ForEach(config.limits) { l in
-                Pill(color: .royal, name: names(l.selection), status: "\(Rules.duration(l.minutes)) a day")
-            }
-        }
-    }
-
-    private func names(_ s: FamilyActivitySelection) -> String {
-        let n = Rules.count(s)
-        return n == 1 ? "1 app" : "\(n) apps"
-    }
-}
-
-private struct Pill: View {
+private struct Item: Identifiable {
+    let id: String
     let color: Color
     let name: String
     let status: String
     var onTap: (() -> Void)?
+}
+
+/// The rules as a stack of pills, the same for the child and the parent.
+private struct Rules_: View {
+    let config: ChildConfig
+    var onBedtime: (() -> Void)?
+
+    private var items: [Item] {
+        var out: [Item] = []
+        if Rules.count(config.blocked) > 0 {
+            let n = Rules.count(config.blocked)
+            out.append(Item(id: "blocked", color: .ink, name: "Blocked", status: n == 1 ? "1 app or site" : "\(n) apps and sites"))
+        }
+        for l in config.limits {
+            let n = Rules.count(l.selection)
+            out.append(Item(id: l.id.uuidString, color: .royal, name: n == 1 ? "1 app" : "\(n) apps", status: "\(Rules.duration(l.minutes)) a day"))
+        }
+        let b = config.bedtime
+        out.append(Item(id: "bedtime", color: .navy, name: "Bedtime", status: b.on ? "\(Rules.clock(b.from)) to \(Rules.clock(b.until))" : "Off", onTap: onBedtime))
+        return out
+    }
 
     var body: some View {
-        HStack {
-            Text(name).font(.system(size: 18, weight: .semibold))
-            Spacer()
-            Text(status).font(.system(size: 14)).opacity(0.85)
+        PillStack(items: items) { item, tucked in
+            Pill(color: item.color, tucked: tucked) { PillRow(name: item.name, status: item.status) }
+                .contentShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
+                .onTapGesture { item.onTap?() }
+                .accessibilityAddTraits(item.onTap == nil ? [] : .isButton)
         }
-        .foregroundColor(.white)
-        .padding(.horizontal, 24).padding(.vertical, 18)
-        .background(RoundedRectangle(cornerRadius: 32, style: .continuous).fill(color))
-        .contentShape(Rectangle())
-        .onTapGesture { onTap?() }
     }
 }
 
@@ -161,27 +152,31 @@ struct ParentView: View {
             Para(text: "Locks again after 5 minutes, or when you leave SID.").padding(.bottom, 6)
             Rules_(config: model.config, onBedtime: { bedtime = true })
 
-            Button("Choose blocked apps") { pickingBlocked = true }.foregroundColor(.royal).padding(.top, 8)
-            if model.config.limits.count < Rules.maxLimits {
-                Button("Add a time limit") { newLimit = FamilyActivitySelection(); pickingLimit = true }.foregroundColor(.royal)
-            }
-            ForEach(model.config.limits) { l in
-                HStack {
-                    Text("\(Rules.count(l.selection)) apps, \(Rules.duration(l.minutes)) a day").foregroundColor(.ink)
-                    Spacer()
-                    Button("Remove") { _ = model.change { $0.limits.removeAll { $0.id == l.id } } }.foregroundColor(.dot)
+            Card {
+                Button("Choose blocked apps and sites") { pickingBlocked = true }.font(SidFont.strong).foregroundColor(.royal)
+                if model.config.limits.count < Rules.maxLimits {
+                    Button("Add a time limit") { newLimit = FamilyActivitySelection(); pickingLimit = true }.font(SidFont.strong).foregroundColor(.royal)
+                        .padding(.top, 6)
                 }
-                .padding(.vertical, 4)
+                ForEach(model.config.limits) { l in
+                    HStack {
+                        Text("\(Rules.count(l.selection)) apps, \(Rules.duration(l.minutes)) a day").style(SidFont.body, .ink)
+                        Spacer()
+                        Button("Remove") { _ = model.change { $0.limits.removeAll { $0.id == l.id } } }.font(SidFont.strong).foregroundColor(.dot)
+                    }
+                    .padding(.top, 6)
+                }
+                Toggle(isOn: Binding(
+                    get: { model.config.blockInstalls },
+                    set: { v in _ = model.change { $0.blockInstalls = v } }
+                )) { Text("Block new apps from the App Store").style(SidFont.body, .ink) }
+                .tint(.royal).padding(.top, 8)
             }
-            Toggle("Block new apps from the App Store", isOn: Binding(
-                get: { model.config.blockInstalls },
-                set: { v in _ = model.change { $0.blockInstalls = v } }
-            ))
-            .tint(.royal).padding(.vertical, 8)
+            .padding(.top, 20)
 
             HStack(spacing: 16) {
                 LimeButton(title: "Lock", action: model.lock)
-                Button("Remove SID") { removing = true }.foregroundColor(.dot)
+                Button("Remove SID") { removing = true }.font(SidFont.strong).foregroundColor(.dot)
             }
             .padding(.top, 12)
         }
@@ -257,9 +252,10 @@ struct KeyField: View {
     let label: String
     var body: some View {
         SecureField(label, text: $code)
+            .font(SidFont.code)
             .keyboardType(.numberPad)
             .textContentType(.oneTimeCode)
-            .padding(14).background(RoundedRectangle(cornerRadius: 14).fill(Color.white))
+            .padding(16).background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white))
             .onChange(of: code) { v in
                 let digits = String(v.filter(\.isNumber).prefix(6))
                 if digits != v { code = digits }
@@ -277,7 +273,7 @@ struct KeySheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(message).font(.system(size: 18, weight: .semibold)).foregroundColor(.ink)
+            Text(message).style(SidFont.heading, .ink)
             KeyField(code: $code, label: "Key")
             if let problem { Text(problem).foregroundColor(.dot) }
             HStack(spacing: 16) {
@@ -286,7 +282,7 @@ struct KeySheet: View {
                     code = ""
                     if problem == nil { dismiss() }
                 }
-                Button("Cancel") { dismiss() }.foregroundColor(.muted)
+                Button("Cancel") { dismiss() }.font(SidFont.strong).foregroundColor(.muted)
             }
             Spacer()
         }

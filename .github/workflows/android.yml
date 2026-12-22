@@ -60,7 +60,7 @@ jobs:
         with: { gradle-version: "8.13" }
       - name: Build the test apps
         working-directory: mobile/android
-        run: gradle --no-daemon :child:assembleDebug :child:assembleDebugAndroidTest
+        run: gradle --no-daemon :child:assembleDebug :child:assembleDebugAndroidTest :parent:assembleDebug
       - name: Make room for the emulator (this machine is thrown away after the job)
         run: |
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/lib/android/sdk/ndk
@@ -85,5 +85,5 @@ jobs:
         if: always()
         with:
           name: sid-child-screen
-          path: /tmp/sid-child.png
+          path: /tmp/sid-*.png
           if-no-files-found: warn

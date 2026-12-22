@@ -8,7 +8,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.1.0"
+    MARKETING_VERSION: "0.2.0"
     CURRENT_PROJECT_VERSION: "1"
 targets:
   SIDParent:
@@ -19,6 +19,7 @@ targets:
       path: Parent/Info.plist
       properties:
         CFBundleDisplayName: SID Parent
+        UIAppFonts: [BricolageGrotesque.ttf]
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSCameraUsageDescription: SID Parent uses the camera to scan the QR code SID shows on your child's computer.
@@ -45,6 +46,7 @@ targets:
       path: Child/Info.plist
       properties:
         CFBundleDisplayName: SID
+        UIAppFonts: [BricolageGrotesque.ttf]
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}

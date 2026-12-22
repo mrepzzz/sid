@@ -38,10 +38,13 @@ jobs:
       - name: Screenshots
         run: |
           xcrun simctl boot "$SIM" || true
+          sleep 20
           for a in SIDParent:com.sidcon.sid.parent SIDChild:com.sidcon.sid.child; do
             xcrun simctl install "$SIM" "dd/Build/Products/Debug-iphonesimulator/${a%%:*}.app"
             xcrun simctl launch "$SIM" "${a##*:}"
-            sleep 6
+            # A few frames of the logo animation, then the settled screen.
+            for t in 1 2 3; do sleep 0.3; xcrun simctl io "$SIM" screenshot "${a%%:*}-start$t.png" >/dev/null 2>&1; done
+            sleep 5
             xcrun simctl io "$SIM" screenshot "${a%%:*}.png"
             xcrun simctl terminate "$SIM" "${a##*:}" || true
           done
@@ -51,3 +54,17 @@ jobs:
           name: sid-ios-screens
           path: mobile/ios/*.png
           if-no-files-found: warn
+      - name: Build for iPhone (unsigned)
+        run: |
+          set -o pipefail
+          v=$(grep MARKETING_VERSION project.yml | head -1 | cut -d'"' -f2)
+          for s in SIDParent:Parent SIDChild:Child; do
+            xcodebuild build -project SID.xcodeproj -scheme ${s%%:*} -configuration Release -sdk iphoneos -destination generic/platform=iOS -derivedDataPath dd CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|BUILD (SUCCEEDED|FAILED)"
+            rm -rf Payload && mkdir Payload && cp -R "dd/Build/Products/Release-iphoneos/${s%%:*}.app" Payload/
+            zip -qry "SID-${s##*:}-iPhone-$v-unsigned.ipa" Payload
+          done
+          rm -rf Payload; ls -la *.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sid-ios-ipa
+          path: mobile/ios/*.ipa

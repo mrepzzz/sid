@@ -21,7 +21,7 @@ struct RootView: View {
             if model.covered {
                 ZStack {
                     Color.paper
-                    Sid().frame(width: 140, height: 140)
+                    Sid().frame(width: 150, height: 150)
                 }
                 .ignoresSafeArea()
             }
@@ -35,22 +35,22 @@ struct LockedView: View {
     var body: some View {
         VStack(spacing: 0) {
             Spacer()
-            Sid().frame(width: 150, height: 150)
-            Wordmark().padding(.top, 20)
-            Text("Parent keys").font(.system(size: 16, weight: .semibold)).foregroundColor(.navy)
+            Sid().frame(width: 170, height: 170)
+            Wordmark(delay: 0.82).padding(.top, 18)
+            Text("Parent keys").style(SidFont.lead, .navy)
             Group {
                 if model.noLock {
                     Text("Set a passcode on this iPhone first, so your children can't open this app.")
-                        .font(.system(size: 16)).foregroundColor(.ink).multilineTextAlignment(.center)
+                        .style(SidFont.strong, .ink).multilineTextAlignment(.center)
                     LimeButton(title: "Open Settings") {
                         if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
                     }
                     .padding(.top, 20)
                 } else {
-                    LimeButton(title: "Unlock") { model.unlock() }
+                    LimeButton(title: "Unlock") { model.unlock() }.frame(minWidth: 200)
                 }
             }
-            .padding(.top, 28)
+            .padding(.top, 32)
             Spacer()
         }
         .padding(28)
@@ -61,38 +61,33 @@ struct HomeView: View {
     @EnvironmentObject var model: Model
     let add: () -> Void
     @State private var removing: Computer?
-    private let colors: [Color] = [.royal, .navy, .ink]
+    private let colors: [Color] = [.ink, .navy, .royal]
     private var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "" }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Wordmark()
-                Text("Parent keys").font(.system(size: 16, weight: .semibold)).foregroundColor(.navy)
-                    .padding(.bottom, 24)
+                Logo(subtitle: "Parent keys").padding(.bottom, 28)
                 if model.computers.isEmpty {
-                    Sid().frame(width: 140, height: 140).frame(maxWidth: .infinity)
-                    Text("Add your child's computer").font(.system(size: 30, weight: .bold)).foregroundColor(.ink)
-                        .padding(.top, 16)
+                    Text("Add your child's computer").style(SidFont.display, .ink, tracking: -1)
                     Text("This app shows the key SID asks for whenever something changes. It's a new key every 30 seconds.")
-                        .font(.system(size: 16)).foregroundColor(.muted).padding(.top, 6)
+                        .style(SidFont.body).padding(.top, 8)
                 } else {
                     TimelineView(.periodic(from: .now, by: 0.25)) { t in
                         let unix = Int64(t.date.timeIntervalSince1970)
-                        VStack(spacing: 10) {
-                            ForEach(Array(model.computers.enumerated()), id: \.element.id) { i, c in
-                                pill(c, color: colors[i % colors.count], unix: unix)
-                            }
+                        let n = model.computers.count
+                        PillStack(items: Array(model.computers.enumerated()).map { Indexed(index: $0.offset, computer: $0.element) }) { item, tucked in
+                            // The newest is the royal pill on top, as on the computer.
+                            pill(item.computer, color: colors[((colors.count - n + item.index) % colors.count + colors.count) % colors.count], tucked: tucked, unix: unix)
                         }
                     }
                     Text(model.justAdded ? "Type this key into SID on the computer to finish setting up." : "Press and hold a computer to remove it.")
-                        .font(.system(size: model.justAdded ? 16 : 14))
-                        .foregroundColor(model.justAdded ? .ink : .muted)
-                        .padding(.top, 10)
+                        .style(model.justAdded ? SidFont.strong : SidFont.small, model.justAdded ? .ink : .muted)
+                        .padding(.top, 14)
                 }
-                LimeButton(title: "Add a computer", action: add).padding(.top, 24)
+                LimeButton(title: "Add a computer", action: add).padding(.top, 28)
                 Text("Version \(version)\nDeveloped by 2GS Development")
-                    .font(.system(size: 13)).foregroundColor(.muted).padding(.top, 48)
+                    .style(SidFont.small).padding(.top, 48)
             }
             .padding(.horizontal, 20).padding(.vertical, 24)
         }
@@ -106,29 +101,30 @@ struct HomeView: View {
         }
     }
 
-    private func pill(_ c: Computer, color: Color, unix: Int64) -> some View {
+    private struct Indexed: Identifiable {
+        let index: Int
+        let computer: Computer
+        var id: Computer.ID { computer.id }
+    }
+
+    private func pill(_ c: Computer, color: Color, tucked: Bool, unix: Int64) -> some View {
         let code = Totp.code(c.secret, at: unix)
         let left = Totp.secondsLeft(at: unix)
-        return VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text(c.name).font(.system(size: 18, weight: .semibold))
-                Spacer()
-                Text("\(left)s").font(.system(size: 14)).opacity(0.75)
-            }
+        return Pill(color: color, tucked: tucked) {
+            PillRow(name: c.name, status: "\(left)s")
             Text(String(code.prefix(3)) + " " + String(code.suffix(3)))
-                .font(.system(size: 46, weight: .bold).monospacedDigit())
+                .font(SidFont.digits)
+                .padding(.top, 4)
                 .accessibilityLabel(code.map(String.init).joined(separator: " "))
             GeometryReader { g in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Color.white.opacity(0.18))
+                    Capsule().fill(Color.white.opacity(0.16))
                     Capsule().fill(Color.lime).frame(width: g.size.width * CGFloat(left) / 30)
                 }
             }
-            .frame(height: 4).padding(.top, 10)
+            .frame(height: 5).padding(.top, 12)
         }
-        .foregroundColor(.white)
-        .padding(.horizontal, 26).padding(.vertical, 20)
-        .background(RoundedRectangle(cornerRadius: 36, style: .continuous).fill(color))
+        .contentShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
         .contextMenu {
             Button(role: .destructive) { removing = c } label: { Label("Remove", systemImage: "trash") }
         }
@@ -147,29 +143,31 @@ struct AddView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text("Add a computer").font(.system(size: 30, weight: .bold)).foregroundColor(.ink)
-                Text("On the computer, open SID and choose Set up. It shows a QR code.")
-                    .font(.system(size: 16)).foregroundColor(.muted).padding(.top, 8)
+                Text("Add a computer").style(SidFont.display, .ink, tracking: -1)
+                Text("On the computer or phone, open SID and choose Set up. It shows a QR code.")
+                    .style(SidFont.body).padding(.top, 8)
                 TextField("Name, such as Kids' Mac", text: $name)
+                    .font(SidFont.body)
                     .textInputAutocapitalization(.words)
-                    .padding(14).background(RoundedRectangle(cornerRadius: 14).fill(Color.white))
-                    .padding(.top, 20)
+                    .padding(16).background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white))
+                    .padding(.top, 24)
                 if typing {
                     TextField("Key", text: $key)
+                        .font(SidFont.code)
                         .textInputAutocapitalization(.characters).autocorrectionDisabled()
-                        .padding(14).background(RoundedRectangle(cornerRadius: 14).fill(Color.white))
+                        .padding(16).background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white))
                         .padding(.top, 20)
-                    Text("The letters and numbers under SID's QR code").font(.system(size: 13)).foregroundColor(.muted).padding(.top, 6)
+                    Text("The letters and numbers under SID's QR code").style(SidFont.small).padding(.top, 6)
                     LimeButton(title: "Add") { use(key) }.padding(.top, 12)
                 } else {
                     LimeButton(title: "Scan the QR code", action: scan).padding(.top, 20)
                     Button("Type the key instead") { typing = true; problem = nil }
-                        .foregroundColor(.royal).padding(.top, 12)
+                        .font(SidFont.strong).foregroundColor(.royal).padding(.top, 14)
                 }
                 if let problem {
-                    Text(problem).font(.system(size: 16)).foregroundColor(.dot).padding(.top, 12)
+                    Text(problem).style(SidFont.body, .dot).padding(.top, 12)
                 }
-                Button("Cancel", action: done).foregroundColor(.muted).padding(.top, 20)
+                Button("Cancel", action: done).font(SidFont.strong).foregroundColor(.muted).padding(.top, 20)
             }
             .padding(.horizontal, 20).padding(.vertical, 24)
         }
@@ -181,7 +179,7 @@ struct AddView: View {
                 }
                 .ignoresSafeArea()
                 Button("Cancel") { scanning = false }
-                    .font(.system(size: 16, weight: .semibold)).foregroundColor(.ink)
+                    .font(SidFont.button).foregroundColor(.ink)
                     .padding(.horizontal, 26).frame(minHeight: 52).background(Capsule().fill(Color.white))
                     .padding(.bottom, 30)
             }

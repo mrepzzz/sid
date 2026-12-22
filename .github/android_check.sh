@@ -29,6 +29,8 @@ adb shell am start -n com.sidcon.sid.child/.MainActivity >/dev/null
 sleep 5
 adb shell dumpsys activity services com.sidcon.sid.child | grep -q "Guard" && pass "SID's service is running" || fail "SID's service is running"
 adb exec-out screencap -p > /tmp/sid-child.png || true
+# The parent app's first screen, for a look at it.
+adb install -r ../../../../parent/build/outputs/apk/debug/parent-debug.apk >/dev/null 2>&1 && adb shell am start -n com.sidcon.sid.parent/.MainActivity >/dev/null && sleep 6 && adb exec-out screencap -p > /tmp/sid-parent.png || true
 
 echo
 [ $fails -eq 0 ] && echo "All checks passed." || echo "$fails checks failed."

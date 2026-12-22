@@ -27,6 +27,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -52,6 +53,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sidcon.sid.common.Dot
@@ -67,6 +69,12 @@ import com.sidcon.sid.common.Royal
 import com.sidcon.sid.common.Sid
 import com.sidcon.sid.common.Totp
 import com.sidcon.sid.common.Wordmark
+import com.sidcon.sid.common.Logo
+import com.sidcon.sid.common.Pill
+import com.sidcon.sid.common.PillRow
+import com.sidcon.sid.common.PillStack
+import com.sidcon.sid.common.SidTheme
+import com.sidcon.sid.common.SidType
 import kotlinx.coroutines.delay
 
 data class Screen(
@@ -87,7 +95,7 @@ class Actions(
 
 @Composable
 fun SidApp(screen: Screen, version: String, actions: Actions) {
-    MaterialTheme(colorScheme = lightColorScheme(primary = Royal, onPrimary = Color.White, background = Paper, surface = Color.White)) {
+    SidTheme {
         Box(Modifier.fillMaxSize().background(Paper).systemBarsPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
             Box(Modifier.widthIn(max = 520.dp).fillMaxSize()) {
                 var adding by remember { mutableStateOf(false) }
@@ -102,9 +110,8 @@ fun SidApp(screen: Screen, version: String, actions: Actions) {
     }
 }
 
-private val pillShape = RoundedCornerShape(36.dp)
-private val title = TextStyle(fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Ink, letterSpacing = (-0.5).sp)
-private val body = TextStyle(fontSize = 16.sp, color = Muted, lineHeight = 23.sp)
+private val title = SidType.display
+private val body = SidType.body
 
 @Composable
 private fun Locked(noLock: Boolean, actions: Actions) {
@@ -113,20 +120,21 @@ private fun Locked(noLock: Boolean, actions: Actions) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Sid(Modifier.size(150.dp))
-        Spacer(Modifier.height(20.dp))
-        Wordmark()
-        Text("Parent keys", style = body.copy(fontWeight = FontWeight.SemiBold, color = Navy))
-        Spacer(Modifier.height(28.dp))
+        Sid(Modifier.size(170.dp))
+        Spacer(Modifier.height(18.dp))
+        Wordmark(delayMs = 820)
+        Text("Parent keys", style = SidType.lead)
+        Spacer(Modifier.height(32.dp))
         if (noLock) {
             Text(
                 "Set a screen lock on this phone first, so your children can't open this app.",
-                style = body.copy(color = Ink),
+                style = SidType.strong,
+                textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(20.dp))
             LimeButton("Open security settings", actions.openSecurity)
         } else {
-            LimeButton("Unlock", actions.unlock)
+            LimeButton("Unlock", actions.unlock, Modifier.widthIn(min = 200.dp))
         }
     }
 }
@@ -143,70 +151,63 @@ private fun Home(screen: Screen, version: String, actions: Actions, add: () -> U
     }
     var removing by remember { mutableStateOf<Computer?>(null) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp)) {
-        Wordmark()
-        Text("Parent keys", style = body.copy(fontWeight = FontWeight.SemiBold, color = Navy))
-        Spacer(Modifier.height(24.dp))
+        Logo("Parent keys")
+        Spacer(Modifier.height(28.dp))
         screen.problem?.let {
             Text(it, style = body.copy(color = Dot))
             Spacer(Modifier.height(16.dp))
         }
         if (screen.computers.isEmpty()) {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Sid(Modifier.size(140.dp)) }
-            Spacer(Modifier.height(16.dp))
             Text("Add your child's computer", style = title)
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             Text("This app shows the key SID asks for whenever something changes. It's a new key every 30 seconds.", style = body)
         } else {
-            val colors = listOf(Royal, Navy, Ink)
-            screen.computers.forEachIndexed { i, c ->
+            val colors = listOf(Ink, Navy, Royal)
+            val n = screen.computers.size
+            PillStack(screen.computers.withIndex().toList()) { (i, c), tucked ->
                 val unix = now / 1000
                 val left = Totp.secondsLeft(unix)
                 val code = Totp.code(c.secret, unix)
-                Surface(
-                    shape = pillShape,
-                    color = colors[i % colors.size],
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 10.dp)
-                        .combinedClickable(onClick = {}, onLongClick = { removing = c }, onLongClickLabel = "Remove"),
+                // The newest is the royal pill on top, as on the computer.
+                Pill(
+                    colors[(colors.size - n + i).mod(colors.size)],
+                    tucked,
+                    Modifier.combinedClickable(onClick = {}, onLongClick = { removing = c }, onLongClickLabel = "Remove"),
                 ) {
-                    Column(Modifier.padding(horizontal = 26.dp, vertical = 20.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(c.name, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                            Text("${left}s", color = Color.White.copy(alpha = 0.75f), fontSize = 14.sp)
-                        }
-                        Text(
-                            code.substring(0, 3) + " " + code.substring(3),
-                            color = Color.White,
-                            style = TextStyle(fontSize = 46.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum", letterSpacing = 1.sp),
-                            modifier = Modifier.semantics { contentDescription = code.toList().joinToString(" ") },
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        Box(Modifier.fillMaxWidth().height(4.dp).background(Color.White.copy(alpha = 0.18f), RoundedCornerShape(2.dp))) {
-                            Box(Modifier.fillMaxWidth(left / 30f).height(4.dp).background(Lime, RoundedCornerShape(2.dp)))
-                        }
+                    PillRow(c.name, "${left}s")
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        code.substring(0, 3) + " " + code.substring(3),
+                        style = SidType.digits,
+                        modifier = Modifier.semantics { contentDescription = code.toList().joinToString(" ") },
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Box(Modifier.fillMaxWidth().height(5.dp).background(Color.White.copy(alpha = 0.16f), RoundedCornerShape(3.dp))) {
+                        Box(Modifier.fillMaxWidth(left / 30f).height(5.dp).background(Lime, RoundedCornerShape(3.dp)))
                     }
                 }
             }
+            Spacer(Modifier.height(14.dp))
             if (screen.justAdded) {
-                Text("Type this key into SID on the computer to finish setting up.", style = body.copy(color = Ink))
+                Text("Type this key into SID on the computer to finish setting up.", style = SidType.strong)
             } else {
-                Text("Press and hold a computer to remove it.", style = body.copy(fontSize = 14.sp))
+                Text("Press and hold a computer to remove it.", style = SidType.small)
             }
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(28.dp))
         LimeButton("Add a computer", add)
         Spacer(Modifier.weight(1f))
-        Spacer(Modifier.height(40.dp))
-        Text("Version $version\nDeveloped by 2GS Development", style = body.copy(fontSize = 13.sp, lineHeight = 18.sp))
+        Spacer(Modifier.height(48.dp))
+        Text("Version $version\nDeveloped by 2GS Development", style = SidType.small)
     }
     removing?.let { c ->
         AlertDialog(
             onDismissRequest = { removing = null },
+            containerColor = Paper,
             title = { Text("Remove ${c.name}?") },
             text = { Text("Its key won't be on this phone anymore. To change SID on that computer, you'd have to reset its key there.") },
             confirmButton = { TextButton(onClick = { actions.remove(c); removing = null }) { Text("Remove", color = Dot) } },
-            dismissButton = { TextButton(onClick = { removing = null }) { Text("Keep") } },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text("Keep", color = Ink) } },
         )
     }
 }
@@ -229,14 +230,16 @@ private fun Add(actions: Actions, done: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp)) {
         Text("Add a computer", style = title)
         Spacer(Modifier.height(8.dp))
-        Text("On the computer, open SID and choose Set up. It shows a QR code.", style = body)
-        Spacer(Modifier.height(20.dp))
+        Text("On the computer or phone, open SID and choose Set up. It shows a QR code.", style = body)
+        Spacer(Modifier.height(24.dp))
         OutlinedTextField(
             value = name,
             onValueChange = { name = it.take(40) },
             label = { Text("Name") },
             placeholder = { Text("Kids' Mac") },
             singleLine = true,
+            shape = RoundedCornerShape(18.dp),
+            colors = fieldColors(),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
             modifier = Modifier.fillMaxWidth(),
         )
@@ -259,6 +262,8 @@ private fun Add(actions: Actions, done: () -> Unit) {
                 onValueChange = { key = it },
                 label = { Text("Key") },
                 supportingText = { Text("The letters and numbers under SID's QR code") },
+                shape = RoundedCornerShape(18.dp),
+                colors = fieldColors(),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false),
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -273,3 +278,12 @@ private fun Add(actions: Actions, done: () -> Unit) {
         TextButton(onClick = done) { Text("Cancel", color = Muted) }
     }
 }
+
+@Composable
+private fun fieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedContainerColor = Color.White,
+    unfocusedContainerColor = Color.White,
+    focusedBorderColor = Royal,
+    unfocusedBorderColor = Color.Transparent,
+    focusedLabelColor = Royal,
+)
