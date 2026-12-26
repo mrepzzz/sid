@@ -18,6 +18,22 @@ pub struct AppRule {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct OutsideApp {
+    pub id: String,
+    pub name: String,
+}
+
+/// An app SID closed because it ran from outside the Applications folder.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Closed {
+    pub id: String,
+    pub name: String,
+    pub path: String,
+    /// Milliseconds since 1970, the last time it was closed.
+    pub at: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Shutdown {
     pub enabled: bool,
     /// Monday first.
@@ -35,6 +51,9 @@ pub struct Config {
     pub shutdown: Shutdown,
     /// Close apps that run from outside the Applications folder.
     pub only_installed_apps: bool,
+    /// Apps the parent lets run from outside it anyway, such as an app's updater.
+    #[serde(default)]
+    pub allowed_outside: Vec<OutsideApp>,
     /// Pinned, so changing the Mac's time zone does not move the limits.
     pub timezone: String,
 }
@@ -51,6 +70,7 @@ impl Default for Config {
                 until: "06:00".into(),
             },
             only_installed_apps: false,
+            allowed_outside: vec![],
             timezone: "UTC".into(),
         }
     }
@@ -86,7 +106,7 @@ pub fn is_protected(id: &str) -> bool {
 
 impl Config {
     pub fn validate(&self) -> Result<(), String> {
-        if self.apps.len() > 500 || self.managed_users.len() > 100 {
+        if self.apps.len() > 500 || self.managed_users.len() > 100 || self.allowed_outside.len() > 200 {
             return Err("Too many entries.".into());
         }
         for (i, a) in self.apps.iter().enumerate() {
@@ -110,6 +130,10 @@ impl Config {
         }
         self.timezone.parse::<chrono_tz::Tz>().map_err(|_| "Unknown time zone.")?;
         Ok(())
+    }
+
+    pub fn allowed_outside(&self, bundle_id: &str) -> bool {
+        self.allowed_outside.iter().any(|a| a.id.eq_ignore_ascii_case(bundle_id))
     }
 
     pub fn rule(&self, bundle_id: &str) -> Option<&AppRule> {
@@ -148,6 +172,9 @@ pub struct State {
     /// Signs that SID was stopped or removed, newest last.
     #[serde(default)]
     pub alerts: Vec<Alert>,
+    /// Apps closed lately for running from outside the Applications folder, so the parent can allow one.
+    #[serde(default)]
+    pub closed_outside: Vec<Closed>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

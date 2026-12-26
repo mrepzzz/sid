@@ -90,6 +90,21 @@ impl Core {
         }
     }
 
+    /// Notes an app closed for running from outside the Applications folder, newest first.
+    pub fn closed_outside(&mut self, id: &str, name: &str, path: &str, at: i64) {
+        let list = &mut self.state.closed_outside;
+        if let Some(i) = list.iter().position(|c| c.id.eq_ignore_ascii_case(id)) {
+            // Saved again at most once a minute while it keeps being closed.
+            if at - list[i].at < 60_000 {
+                return;
+            }
+            list.remove(i);
+        }
+        list.insert(0, sid::model::Closed { id: id.into(), name: name.into(), path: path.into(), at });
+        list.truncate(20);
+        self.dirty = true;
+    }
+
     pub fn now(&self) -> NaiveDateTime {
         let tz: chrono_tz::Tz = self.state.config.timezone.parse().unwrap_or(chrono_tz::UTC);
         let now = DateTime::from_timestamp(self.unix_now() as i64, 0).unwrap_or_default();
@@ -253,6 +268,7 @@ impl Core {
                         "problem": self.report_problem,
                     })),
                     "alerts": if unlocked { json!(self.state.alerts) } else { json!([]) },
+                    "closed_outside": if unlocked { json!(self.state.closed_outside) } else { json!([]) },
                 }))
             }
             Request::SetupBegin => {
@@ -295,6 +311,8 @@ impl Core {
                 self.need(uid, &token)?;
                 config.validate()?;
                 let old = std::mem::replace(&mut self.state.config, config);
+                let cfg = &self.state.config;
+                self.state.closed_outside.retain(|c| !cfg.allowed_outside(&c.id));
                 if old.shutdown != self.state.config.shutdown {
                     self.state.skip_shutdown = None;
                 }
@@ -507,6 +525,25 @@ mod tests {
         assert_eq!(open["alerts"][0]["at"], 1000);
         c.handle(uid.clone(), Request::ReportOff { token: t }).unwrap();
         assert!(Core::load(c.dir.clone()).unwrap().state.report.is_none());
+    }
+
+    #[test]
+    fn closed_apps_are_listed_until_allowed() {
+        let (mut c, k, uid) = core("outside");
+        c.closed_outside("us.zoom.ZoomAutoUpdater", "ZoomAutoUpdater", "/Users/ana/Library/x.app", 1_000);
+        c.closed_outside("us.zoom.zoomautoupdater", "ZoomAutoUpdater", "/Users/ana/Library/x.app", 30_000);
+        c.closed_outside("org.sparkle-project.Sparkle.Autoupdate", "Autoupdate", "/Users/ana/Library/y.app", 40_000);
+        assert_eq!(c.state.closed_outside.len(), 2, "one entry per app");
+        assert_eq!(c.state.closed_outside[0].name, "Autoupdate", "newest first");
+        assert_eq!(c.state.closed_outside[1].at, 1_000, "not saved again within a minute");
+        let locked = c.handle(uid.clone(), Request::Status { token: None }).unwrap();
+        assert_eq!(locked["closed_outside"], json!([]), "the child doesn't see the list");
+        let t = c.handle(uid.clone(), Request::Unlock { code: key(&k) }).unwrap()["token"].as_str().unwrap().to_string();
+        let mut cfg = c.state.config.clone();
+        cfg.allowed_outside.push(sid::model::OutsideApp { id: "US.ZOOM.ZoomAutoUpdater".into(), name: "ZoomAutoUpdater".into() });
+        c.handle(uid.clone(), Request::Save { token: t, config: cfg }).unwrap();
+        assert!(c.state.config.allowed_outside("us.zoom.zoomautoupdater"));
+        assert_eq!(c.state.closed_outside.len(), 1, "an allowed app leaves the list");
     }
 
     #[test]

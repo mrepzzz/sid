@@ -150,7 +150,7 @@ impl Loop {
         // Close what is not allowed.
         let mut close: Vec<(u32, sys::Uid, &str, String, &str)> = vec![];
         {
-            let c = lock(&self.core);
+            let mut c = lock(&self.core);
             for p in &procs {
                 if sys::essential(&p.apps) {
                     continue;
@@ -168,7 +168,8 @@ impl Loop {
                         close.push((p.pid, p.uid.clone(), k, t, b));
                     }
                 } else if cfg.only_installed_apps
-                    && let Some(a) = p.apps.first().filter(|a| !sys::allowed_place(&a.path)) {
+                    && let Some(a) = p.apps.first().filter(|a| !sys::allowed_place(&a.path) && !cfg.allowed_outside(&a.id)) {
+                        c.closed_outside(&a.id, &a.name, &a.path.to_string_lossy(), (sys::wall() * 1000.0) as i64);
                         let t = format!("{} isn't allowed", a.name);
                         close.push((p.pid, p.uid.clone(), "block", t, sys::ALLOWED_PLACE));
                     }

@@ -147,12 +147,12 @@ const PC = WIN ? "PC" : "Mac";
 const WORDS = WIN ? {
   newAccount: "Create one in Settings, under Accounts, then Other users.",
   onlyInstalled: "Only allow apps installed in Program Files",
-  onlyInstalledNote: "Stops renamed copies and downloads. Apps installed just for one person, such as Roblox, Discord and OneDrive, will close.",
+  onlyInstalledNote: "Stops renamed copies and downloads. Apps installed just for one person, such as Roblox, Discord and OneDrive, will close, and so will most updaters. You can allow them once they're closed.",
   missing: "If it's installed only for your child, open it once on their account, then look again.",
 } : {
   newAccount: "Create one in System Settings, under Users & Groups.",
   onlyInstalled: "Only allow apps in the Applications folder",
-  onlyInstalledNote: "Stops renamed copies and downloads. Some games, including Steam's, run from other folders and will close.",
+  onlyInstalledNote: "Stops renamed copies and downloads. Some games, including Steam's, and most apps' updaters run from other folders and will close. You can allow them once they're closed.",
   missing: "If it's installed only for your child, open it once on their account, then look again.",
 };
 const el = (tag, props = {}, ...kids) => {
@@ -331,6 +331,7 @@ function settingsPill() {
       el("label", { className: "check" },
         el("input", { type: "checkbox", checked: c.only_installed_apps, onchange: e => { const on = e.target.checked; save(x => x.only_installed_apps = on); } }),
         el("span", {}, WORDS.onlyInstalled, el("small", {}, WORDS.onlyInstalledNote))),
+      c.only_installed_apps && outsideEdit(c),
       el("div", { className: "row split" },
         el("span", {}, "Time zone", el("span", { className: "note" }, c.timezone.replaceAll("_", " ")),
           S.clock_changed && el("span", { className: "note" }, `${PC}'s clock last found changed: ${new Date(S.clock_changed).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}`)),
@@ -341,6 +342,25 @@ function settingsPill() {
         el("button", { onclick: askUninstall }, "Uninstall SID")),
     ];
   });
+}
+
+/* Apps closed for running outside Applications, such as an app's updater, and the ones allowed anyway. */
+function outsideEdit(c) {
+  const closed = (S.closed_outside || []).filter(x => !c.allowed_outside.some(a => a.id.toLowerCase() === x.id.toLowerCase()));
+  const allow = x => save(y => y.allowed_outside = [...y.allowed_outside, { id: x.id, name: x.name }]);
+  const forbid = a => save(y => y.allowed_outside = y.allowed_outside.filter(b => b.id !== a.id));
+  return el("div", { style: "display:grid;gap:10px;padding-left:32px" },
+    el("strong", {}, "Closed lately"),
+    closed.length
+      ? closed.map(x => el("div", { className: "row split", style: "flex-wrap:nowrap" },
+          el("span", { style: "min-width:0" }, x.name,
+            el("small", { className: "note", style: "overflow-wrap:anywhere" }, `${when(x.at)}, from ${x.path.replace(/^\/Users\/[^/]+/, "~")}`)),
+          el("button", { onclick: () => allow(x) }, "Allow")))
+      : el("span", { className: "note" }, "Nothing yet. When an app's updater or installer is closed, it shows here so you can allow it."),
+    c.allowed_outside.length > 0 && el("strong", {}, "Allowed anyway"),
+    c.allowed_outside.map(a => el("div", { className: "row split" },
+      el("span", {}, a.name, el("small", { className: "note" }, "Can run from anywhere. Its limits still apply.")),
+      el("button", { onclick: () => forbid(a) }, "Remove"))));
 }
 
 /* Lets the parent's own computer see this one: when it's on, and if SID was stopped. */
