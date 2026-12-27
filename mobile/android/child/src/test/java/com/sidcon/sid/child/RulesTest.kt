@@ -40,6 +40,11 @@ class RulesTest {
     }
 
     @Test
+    fun turningOffSofieClosesEverythingButCallsAndSid() {
+        assertEquals(setOf("game", "video", "school"), Rules.toSuspend(config, emptyMap(), 12 * 60, all, keep, sofieOff = true))
+    }
+
+    @Test
     fun bedtimeAcrossMidnight() {
         val b = Bedtime(true, 21 * 60, 6 * 60)
         assertTrue(Rules.inBedtime(b, 21 * 60))

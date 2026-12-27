@@ -64,12 +64,12 @@ object Apps {
         pkg
     }
 
-    /** Never closed: SID, the home screen, calls, messages and Settings. */
+    /** Never closed: SID, Sofie, the home screen, calls, messages and Settings. */
     fun kept(ctx: Context): Set<String> {
         val pm = ctx.packageManager
         val home = pm.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)?.activityInfo?.packageName
         val dialer = ctx.getSystemService(TelecomManager::class.java)?.defaultDialerPackage
         val sms = Telephony.Sms.getDefaultSmsPackage(ctx)
-        return setOfNotNull(ctx.packageName, home, dialer, sms, "com.android.settings", "com.android.emergency", "com.google.android.dialer")
+        return setOfNotNull(ctx.packageName, Sofie.PACKAGE.takeIf { Sofie.installed(ctx) }, home, dialer, sms, "com.android.settings", "com.android.emergency", "com.google.android.dialer")
     }
 }

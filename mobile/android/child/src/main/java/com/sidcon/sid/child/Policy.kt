@@ -74,6 +74,18 @@ object Policy {
         else d.addUserRestriction(a, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY)
     }
 
+    /** Sofie shows the parent's messages on this phone, so the child can't remove or stop it either. */
+    fun protectSofie(ctx: Context) {
+        val d = dpm(ctx)
+        val a = admin(ctx)
+        val there = Sofie.installed(ctx)
+        if (there && !d.isUninstallBlocked(a, Sofie.PACKAGE)) d.setUninstallBlocked(a, Sofie.PACKAGE, true)
+        if (Build.VERSION.SDK_INT >= 30) {
+            val want = listOfNotNull(ctx.packageName, Sofie.PACKAGE.takeIf { there })
+            if (d.getUserControlDisabledPackages(a).toSet() != want.toSet()) d.setUserControlDisabledPackages(a, want)
+        }
+    }
+
     /** Closes these apps and opens any others SID closed before. Returns what is closed now. */
     fun suspend(ctx: Context, want: Set<String>, before: Set<String>): Set<String> {
         val d = dpm(ctx)
@@ -91,6 +103,8 @@ object Policy {
         if (closed.isNotEmpty()) d.setPackagesSuspended(a, closed.toTypedArray(), false)
         (ALWAYS + UserManager.DISALLOW_DEBUGGING_FEATURES + UserManager.DISALLOW_INSTALL_APPS).forEach { d.clearUserRestriction(a, it) }
         d.setUninstallBlocked(a, ctx.packageName, false)
+        d.setUninstallBlocked(a, Sofie.PACKAGE, false)
+        if (Build.VERSION.SDK_INT >= 30) d.setUserControlDisabledPackages(a, emptyList())
         @Suppress("DEPRECATION") d.clearDeviceOwnerApp(ctx.packageName)
     }
 }

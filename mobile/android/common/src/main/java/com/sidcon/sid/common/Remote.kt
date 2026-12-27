@@ -46,11 +46,13 @@ class RemoteLink(val relay: String, val key: ByteArray) {
     companion object {
         fun make(relay: String): RemoteLink = RemoteLink(cleanRelay(relay), ByteArray(32).also { SecureRandom().nextBytes(it) })
 
-        fun parse(text: String): RemoteLink? {
+        /** [allowLocal] also takes a relay on this device, for tests. */
+        fun parse(text: String, allowLocal: Boolean = false): RemoteLink? {
             val t = text.filterNot(Char::isWhitespace)
             val (relay, key) = t.split('#', limit = 2).takeIf { it.size == 2 } ?: return null
             val bytes = Base32.decode(key.uppercase().trimEnd('=')) ?: return null
-            if (bytes.size != 32 || problem(relay) != null) return null
+            val local = allowLocal && relay.startsWith("http://localhost:")
+            if (bytes.size != 32 || (!local && problem(relay) != null)) return null
             return RemoteLink(cleanRelay(relay), bytes)
         }
 

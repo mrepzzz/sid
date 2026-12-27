@@ -54,9 +54,10 @@ object Rules {
 
     /**
      * The apps to close now. Without usage access SID can't count time, so
-     * every app with a limit stays closed until it can.
+     * every app with a limit stays closed until it can. If Sofie's messages
+     * were turned off in Settings, everything closes as at bedtime.
      */
-    fun toSuspend(c: Config, usage: Map<String, Long>?, minuteOfDay: Int, launchable: Set<String>, keep: Set<String>): Set<String> {
+    fun toSuspend(c: Config, usage: Map<String, Long>?, minuteOfDay: Int, launchable: Set<String>, keep: Set<String>, sofieOff: Boolean = false): Set<String> {
         val out = HashSet<String>()
         for ((p, r) in c.rules) {
             when (r.mode) {
@@ -65,7 +66,7 @@ object Rules {
                 Mode.ALLOW -> Unit
             }
         }
-        if (inBedtime(c.bedtime, minuteOfDay)) out += launchable
+        if (sofieOff || inBedtime(c.bedtime, minuteOfDay)) out += launchable
         return out - keep
     }
 

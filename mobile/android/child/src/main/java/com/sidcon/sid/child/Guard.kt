@@ -107,7 +107,8 @@ object Enforcer {
         val usage = Usage.today(ctx, now)
         val time = LocalTime.now()
         val launchable = Apps.launchable(ctx).map { it.pkg }.toSet()
-        val want = Rules.toSuspend(c, usage, time.hour * 60 + time.minute, launchable, Apps.kept(ctx))
+        Policy.protectSofie(ctx)
+        val want = Rules.toSuspend(c, usage, time.hour * 60 + time.minute, launchable, Apps.kept(ctx), Sofie.turnedOff(ctx))
         val before = store.suspended
         val closed = Policy.suspend(ctx, want, before)
         store.suspended = closed

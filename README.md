@@ -65,6 +65,10 @@ SID on your Mac or PC can change the rules on your children's Android phones and
 
 A child's Mac or PC can report to your computer through the same relay: in SID's Settings there, turn on **Watch from another computer** and add its link under **Devices** on yours. You'll see when it was last on, and if SID was stopped or deleted. On a Mac, SID also runs a second service, the guard; each brings the other back if it's stopped, and SID puts back its files if they're deleted. An administrator can still stop both on purpose, so give your child a standard account; if it happens, your computer shows it.
 
+## Sofie: a big message on the phone
+
+Sofie is a separate pair of apps, for your Mac and your child's Android phone. From the Mac you put a message such as "Time for bed" over the phone's whole screen, through the same relay. SID keeps the child from removing it. See [sofie/README.md](sofie/README.md).
+
 ## How it works
 
 | Part | Runs as | Job |

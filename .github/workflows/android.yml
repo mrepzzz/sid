@@ -1,4 +1,4 @@
-# Both Android apps: SID Parent, and SID for the child's phone.
+# The Android apps: SID Parent, SID for the child's phone, and Sofie.
 name: Android
 on:
   push:
@@ -60,7 +60,7 @@ jobs:
         with: { gradle-version: "8.13" }
       - name: Build the test apps
         working-directory: mobile/android
-        run: gradle --no-daemon :child:assembleDebug :child:assembleDebugAndroidTest :parent:assembleDebug
+        run: gradle --no-daemon :child:assembleDebug :child:assembleDebugAndroidTest :parent:assembleDebug :sofie:assembleDebug
       - name: Make room for the emulator (this machine is thrown away after the job)
         run: |
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/lib/android/sdk/ndk

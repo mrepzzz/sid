@@ -7,6 +7,9 @@ encrypted on the computer and the phone with a key the relay never sees, so the
 relay can't read or change anything, and a message sealed for one phone can't be
 used on another. Each phone has its own mailbox.
 
+Sofie's messages use the same relay. They are delivered at once: the phone keeps a
+line to the relay open instead of asking every minute.
+
 You run your own relay on Cloudflare's free plan. It takes about ten minutes.
 
 ## Set it up
@@ -44,6 +47,9 @@ SID is open and now and then in the background, as iOS allows, so changes can
 take longer to arrive there.
 
 ## Limits of the free plan
+
+Sofie uses a different part of Cloudflare (Durable Objects), which is also in the
+free plan and doesn't count toward the limit below.
 
 Cloudflare's free plan allows 1,000 writes a day. Each phone writes its status
 when something changes and every ten minutes otherwise, about 150 writes a day,

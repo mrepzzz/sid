@@ -6,4 +6,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "sid-android"
-include(":common", ":parent", ":child")
+include(":common", ":parent", ":child", ":sofie")

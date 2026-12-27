@@ -7,3 +7,12 @@ compatibility_date = "2025-01-01"
 binding = "BOXES"
 # Put the id that `npx wrangler kv namespace create BOXES` prints here.
 id = "REPLACE_WITH_YOUR_KV_ID"
+
+# Sofie's mailboxes, which deliver at once.
+[[durable_objects.bindings]]
+name = "LIVE"
+class_name = "Live"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Live"]

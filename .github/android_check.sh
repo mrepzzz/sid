@@ -22,6 +22,19 @@ echo "$out" | grep -qi "new state: disabled" && fail "SID can't be disabled ($ou
 out=$(adb shell dpm remove-active-admin com.sidcon.sid.child/.Admin 2>&1)
 adb shell dpm list-owners 2>&1 | grep -q com.sidcon.sid.child && pass "SID stays Device Owner" || fail "SID stays Device Owner ($out)"
 
+# SID keeps Sofie in place, and closes apps while Sofie's messages are turned off.
+adb install -r ../../../../sofie/build/outputs/apk/debug/sofie-debug.apk >/dev/null
+adb shell appops set com.sidcon.sofie SYSTEM_ALERT_WINDOW allow
+adb shell am start -n com.sidcon.sid.child/.MainActivity >/dev/null
+sleep 12
+out=$(adb uninstall com.sidcon.sofie 2>&1)
+echo "$out" | grep -qi "Success" && fail "Sofie can't be uninstalled ($out)" || pass "Sofie can't be uninstalled"
+closed() { adb shell dumpsys package com.android.contacts | grep -m1 -o "suspended=[a-z]*"; }
+adb shell appops set com.sidcon.sofie SYSTEM_ALERT_WINDOW deny; sleep 12
+[ "$(closed)" = "suspended=true" ] && pass "apps close while Sofie is turned off" || fail "apps close while Sofie is turned off"
+adb shell appops set com.sidcon.sofie SYSTEM_ALERT_WINDOW allow; sleep 12
+[ "$(closed)" = "suspended=false" ] && pass "apps open again" || fail "apps open again"
+
 # Android restarts SID's service when it stops.
 adb shell am force-stop com.sidcon.sid.child
 sleep 3
